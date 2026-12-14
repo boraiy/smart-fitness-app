@@ -1,0 +1,45 @@
+name: fit_pro
+
+description: "AI-powered fitness application"
+
+publish_to: "none"
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  flutter_localizations:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  shared_preferences: ^2.5.3
+  animated_splash_screen: ^1.3.0
+  http: ^1.6.0
+  web_socket_channel: ^3.0.3
+  camera: ^0.12.2
+  image: ^4.12.0
+  flutter_tts: ^4.2.0
+  url_launcher: ^6.3.1
+  webview_flutter: ^4.10.0
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/cbum.png
+    - assets/images/croped-removebg-preview.png
+    - assets/images/de80cfdf-ffe0-4eb0-a227-2e711778c829.png
+    - assets/images/kling_20260926_VIDEO__5536_0.gif
