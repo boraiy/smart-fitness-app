@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 // ============================================================
 // AppLocalizations
 // ============================================================
@@ -14,7 +13,6 @@ import 'package:flutter/material.dart';
 // ============================================================
 
 class AppLocalizations {
-
   // ----------------------------------------------------------
   // locale
   // ----------------------------------------------------------
@@ -27,10 +25,8 @@ class AppLocalizations {
 
   final Locale locale;
 
-
   // Constructor لاستقبال اللغة الحالية.
   const AppLocalizations(this.locale);
-
 
   // ----------------------------------------------------------
   // supportedLocales
@@ -44,11 +40,7 @@ class AppLocalizations {
   // عشان Flutter يعرف اللغات المتاحة في التطبيق.
   // ----------------------------------------------------------
 
-  static const List<Locale> supportedLocales = [
-    Locale('en'),
-    Locale('ar'),
-  ];
-
+  static const List<Locale> supportedLocales = [Locale('en'), Locale('ar')];
 
   // ----------------------------------------------------------
   // delegate
@@ -61,8 +53,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   static const LocalizationsDelegate<AppLocalizations> delegate =
-  AppLocalizationsDelegate();
-
+      AppLocalizationsDelegate();
 
   // ----------------------------------------------------------
   // of()
@@ -83,12 +74,8 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   static AppLocalizations of(BuildContext context) {
-    return Localizations.of<AppLocalizations>(
-      context,
-      AppLocalizations,
-    )!;
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
   }
-
 
   // ----------------------------------------------------------
   // isArabic
@@ -105,11 +92,9 @@ class AppLocalizations {
 
   bool get isArabic => locale.languageCode == 'ar';
 
-
   // ==========================================================
   // Splash Page Translations
   // ==========================================================
-
 
   // ----------------------------------------------------------
   // aiPowered
@@ -123,11 +108,7 @@ class AppLocalizations {
   // "AI-POWERED"
   // ----------------------------------------------------------
 
-  String get aiPowered =>
-      isArabic
-          ? 'مدعوم بالذكاء الاصطناعي'
-          : 'AI-POWERED';
-
+  String get aiPowered => isArabic ? 'مدعوم بالذكاء الاصطناعي' : 'AI-POWERED';
 
   // ----------------------------------------------------------
   // mainTitle
@@ -141,7 +122,6 @@ class AppLocalizations {
       ? 'مدربك الرياضي بالذكاء الاصطناعي\nفي جيبك'
       : 'Your AI Fitness\nCoach In Your\nPocket';
 
-
   // ----------------------------------------------------------
   // description
   // ----------------------------------------------------------
@@ -152,18 +132,15 @@ class AppLocalizations {
       ? 'خطط تدريب مخصصة، وإرشادات فورية بالذكاء الاصطناعي، وتتبع للتغذية مصمم خصيصًا لك.'
       : 'Personalized training plans, real-time AI guidance, and nutrition tracking tailored just for you.';
 
-
   // ----------------------------------------------------------
   // startJourney
   // ----------------------------------------------------------
   // النص الموجود فوق زر Get Started.
   // ----------------------------------------------------------
 
-  String get startJourney =>
-      isArabic
-          ? 'ابدأ رحلتك الرياضية اليوم'
-          : 'Start your fitness journey today';
-
+  String get startJourney => isArabic
+      ? 'ابدأ رحلتك الرياضية اليوم'
+      : 'Start your fitness journey today';
 
   // ----------------------------------------------------------
   // getStarted
@@ -171,11 +148,7 @@ class AppLocalizations {
   // النص الموجود داخل زر البداية.
   // ----------------------------------------------------------
 
-  String get getStarted =>
-      isArabic
-          ? 'ابدأ الآن ←'
-          : 'Get Started →';
-
+  String get getStarted => isArabic ? 'ابدأ الآن ←' : 'Get Started →';
 
   // ----------------------------------------------------------
   // alreadyHaveAccount
@@ -184,10 +157,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get alreadyHaveAccount =>
-      isArabic
-          ? 'لديك حساب بالفعل؟ '
-          : 'Already have an account? ';
-
+      isArabic ? 'لديك حساب بالفعل؟ ' : 'Already have an account? ';
 
   // ----------------------------------------------------------
   // signIn
@@ -195,11 +165,7 @@ class AppLocalizations {
   // النص الخاص بزر أو رابط تسجيل الدخول.
   // ----------------------------------------------------------
 
-  String get signIn =>
-      isArabic
-          ? 'تسجيل الدخول'
-          : 'Sign In';
-
+  String get signIn => isArabic ? 'تسجيل الدخول' : 'Sign In';
 
   // ==========================================================
   // Login Page Translations
@@ -209,7 +175,6 @@ class AppLocalizations {
   // بنحطها هنا بدل ما نكتب النصوص مباشرة داخل LoginPage.
   // وده بيخلينا نقدر نغير اللغة بدون ما نعدل تصميم الصفحة.
   // ==========================================================
-
 
   // ----------------------------------------------------------
   // welcomeBack
@@ -223,11 +188,7 @@ class AppLocalizations {
   // أهلاً بعودتك
   // ----------------------------------------------------------
 
-  String get welcomeBack =>
-      isArabic
-          ? 'أهلاً بعودتك'
-          : 'Welcome Back';
-
+  String get welcomeBack => isArabic ? 'أهلاً بعودتك' : 'Welcome Back';
 
   // ----------------------------------------------------------
   // loginDescription
@@ -235,11 +196,9 @@ class AppLocalizations {
   // الوصف الموجود أسفل عنوان Login.
   // ----------------------------------------------------------
 
-  String get loginDescription =>
-      isArabic
-          ? 'سجّل الدخول لمتابعة رحلتك الرياضية.'
-          : 'Sign in to continue your fitness journey.';
-
+  String get loginDescription => isArabic
+      ? 'سجّل الدخول لمتابعة رحلتك الرياضية.'
+      : 'Sign in to continue your fitness journey.';
 
   // ----------------------------------------------------------
   // email
@@ -247,11 +206,7 @@ class AppLocalizations {
   // اسم حقل البريد الإلكتروني.
   // ----------------------------------------------------------
 
-  String get email =>
-      isArabic
-          ? 'البريد الإلكتروني'
-          : 'Email';
-
+  String get email => isArabic ? 'البريد الإلكتروني' : 'Email';
 
   // ----------------------------------------------------------
   // enterEmail
@@ -260,10 +215,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get enterEmail =>
-      isArabic
-          ? 'أدخل بريدك الإلكتروني'
-          : 'Enter your email';
-
+      isArabic ? 'أدخل بريدك الإلكتروني' : 'Enter your email';
 
   // ----------------------------------------------------------
   // password
@@ -271,11 +223,7 @@ class AppLocalizations {
   // اسم حقل كلمة المرور.
   // ----------------------------------------------------------
 
-  String get password =>
-      isArabic
-          ? 'كلمة المرور'
-          : 'Password';
-
+  String get password => isArabic ? 'كلمة المرور' : 'Password';
 
   // ----------------------------------------------------------
   // enterPassword
@@ -284,10 +232,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get enterPassword =>
-      isArabic
-          ? 'أدخل كلمة المرور'
-          : 'Enter your password';
-
+      isArabic ? 'أدخل كلمة المرور' : 'Enter your password';
 
   // ----------------------------------------------------------
   // forgotPassword
@@ -296,10 +241,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get forgotPassword =>
-      isArabic
-          ? 'نسيت كلمة المرور؟'
-          : 'Forgot Password?';
-
+      isArabic ? 'نسيت كلمة المرور؟' : 'Forgot Password?';
 
   // ----------------------------------------------------------
   // login
@@ -307,11 +249,7 @@ class AppLocalizations {
   // النص الموجود داخل زر تسجيل الدخول.
   // ----------------------------------------------------------
 
-  String get login =>
-      isArabic
-          ? 'تسجيل الدخول'
-          : 'Log In';
-
+  String get login => isArabic ? 'تسجيل الدخول' : 'Log In';
 
   // ----------------------------------------------------------
   // or
@@ -320,11 +258,7 @@ class AppLocalizations {
   // وتسجيل الدخول باستخدام حسابات أخرى مثل Google و Apple.
   // ----------------------------------------------------------
 
-  String get or =>
-      isArabic
-          ? 'أو'
-          : 'OR';
-
+  String get or => isArabic ? 'أو' : 'OR';
 
   // ----------------------------------------------------------
   // continueWithGoogle
@@ -333,10 +267,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get continueWithGoogle =>
-      isArabic
-          ? 'المتابعة باستخدام Google'
-          : 'Continue with Google';
-
+      isArabic ? 'المتابعة باستخدام Google' : 'Continue with Google';
 
   // ----------------------------------------------------------
   // continueWithApple
@@ -345,10 +276,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get continueWithApple =>
-      isArabic
-          ? 'المتابعة باستخدام Apple'
-          : 'Continue with Apple';
-
+      isArabic ? 'المتابعة باستخدام Apple' : 'Continue with Apple';
 
   // ----------------------------------------------------------
   // dontHaveAccount
@@ -360,10 +288,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get dontHaveAccount =>
-      isArabic
-          ? 'ليس لديك حساب؟ '
-          : "Don't have an account? ";
-
+      isArabic ? 'ليس لديك حساب؟ ' : "Don't have an account? ";
 
   // ----------------------------------------------------------
   // signUp
@@ -371,11 +296,7 @@ class AppLocalizations {
   // النص الخاص بإنشاء حساب جديد.
   // ----------------------------------------------------------
 
-  String get signUp =>
-      isArabic
-          ? 'إنشاء حساب'
-          : 'Sign Up';
-
+  String get signUp => isArabic ? 'إنشاء حساب' : 'Sign Up';
 
   // ==========================================================
   // Register Page Translations
@@ -383,18 +304,13 @@ class AppLocalizations {
   // النصوص الخاصة بصفحة إنشاء الحساب.
   // ==========================================================
 
-
   // ----------------------------------------------------------
   // createAccountTitle
   // ----------------------------------------------------------
   // العنوان الرئيسي لصفحة إنشاء الحساب.
   // ----------------------------------------------------------
 
-  String get createAccountTitle =>
-      isArabic
-          ? 'إنشاء حساب'
-          : 'Create Account';
-
+  String get createAccountTitle => isArabic ? 'إنشاء حساب' : 'Create Account';
 
   // ----------------------------------------------------------
   // registerDescription
@@ -402,11 +318,9 @@ class AppLocalizations {
   // الوصف الموجود أسفل عنوان إنشاء الحساب.
   // ----------------------------------------------------------
 
-  String get registerDescription =>
-      isArabic
-          ? 'أنشئ حسابك وابدأ رحلتك الرياضية.'
-          : 'Create your account and start your fitness journey.';
-
+  String get registerDescription => isArabic
+      ? 'أنشئ حسابك وابدأ رحلتك الرياضية.'
+      : 'Create your account and start your fitness journey.';
 
   // ----------------------------------------------------------
   // username
@@ -414,11 +328,7 @@ class AppLocalizations {
   // اسم حقل اسم المستخدم.
   // ----------------------------------------------------------
 
-  String get username =>
-      isArabic
-          ? 'اسم المستخدم'
-          : 'Username';
-
+  String get username => isArabic ? 'اسم المستخدم' : 'Username';
 
   // ----------------------------------------------------------
   // enterUsername
@@ -427,10 +337,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get enterUsername =>
-      isArabic
-          ? 'أدخل اسم المستخدم'
-          : 'Enter your username';
-
+      isArabic ? 'أدخل اسم المستخدم' : 'Enter your username';
 
   // ----------------------------------------------------------
   // phone
@@ -438,11 +345,7 @@ class AppLocalizations {
   // اسم حقل رقم الهاتف.
   // ----------------------------------------------------------
 
-  String get phone =>
-      isArabic
-          ? 'رقم الهاتف'
-          : 'Phone Number';
-
+  String get phone => isArabic ? 'رقم الهاتف' : 'Phone Number';
 
   // ----------------------------------------------------------
   // enterPhone
@@ -451,10 +354,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get enterPhone =>
-      isArabic
-          ? 'أدخل رقم الهاتف'
-          : 'Enter your phone number';
-
+      isArabic ? 'أدخل رقم الهاتف' : 'Enter your phone number';
 
   // ----------------------------------------------------------
   // confirmPassword
@@ -463,10 +363,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get confirmPassword =>
-      isArabic
-          ? 'تأكيد كلمة المرور'
-          : 'Confirm Password';
-
+      isArabic ? 'تأكيد كلمة المرور' : 'Confirm Password';
 
   // ----------------------------------------------------------
   // enterConfirmPassword
@@ -475,10 +372,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get enterConfirmPassword =>
-      isArabic
-          ? 'أعد إدخال كلمة المرور'
-          : 'Re-enter your password';
-
+      isArabic ? 'أعد إدخال كلمة المرور' : 'Re-enter your password';
 
   // ----------------------------------------------------------
   // requiredField
@@ -487,10 +381,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get requiredField =>
-      isArabic
-          ? 'هذا الحقل مطلوب'
-          : 'This field is required';
-
+      isArabic ? 'هذا الحقل مطلوب' : 'This field is required';
 
   // ----------------------------------------------------------
   // invalidEmail
@@ -498,11 +389,9 @@ class AppLocalizations {
   // رسالة الخطأ التي تظهر عند إدخال بريد إلكتروني غير صحيح.
   // ----------------------------------------------------------
 
-  String get invalidEmail =>
-      isArabic
-          ? 'أدخل بريدًا إلكترونيًا صحيحًا'
-          : 'Enter a valid email address';
-
+  String get invalidEmail => isArabic
+      ? 'أدخل بريدًا إلكترونيًا صحيحًا'
+      : 'Enter a valid email address';
 
   // ----------------------------------------------------------
   // invalidPhone
@@ -511,10 +400,7 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get invalidPhone =>
-      isArabic
-          ? 'أدخل رقم هاتف صحيحًا'
-          : 'Enter a valid phone number';
-
+      isArabic ? 'أدخل رقم هاتف صحيحًا' : 'Enter a valid phone number';
 
   // ----------------------------------------------------------
   // passwordTooShort
@@ -522,11 +408,9 @@ class AppLocalizations {
   // رسالة الخطأ التي تظهر عند إدخال كلمة مرور قصيرة.
   // ----------------------------------------------------------
 
-  String get passwordTooShort =>
-      isArabic
-          ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل'
-          : 'Password must be at least 6 characters';
-
+  String get passwordTooShort => isArabic
+      ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل'
+      : 'Password must be at least 6 characters';
 
   // ----------------------------------------------------------
   // passwordsDoNotMatch
@@ -535,11 +419,8 @@ class AppLocalizations {
   // ----------------------------------------------------------
 
   String get passwordsDoNotMatch =>
-      isArabic
-          ? 'كلمتا المرور غير متطابقتين'
-          : 'Passwords do not match';
+      isArabic ? 'كلمتا المرور غير متطابقتين' : 'Passwords do not match';
 }
-
 
 // ============================================================
 // AppLocalizationsDelegate
@@ -550,12 +431,9 @@ class AppLocalizations {
 // MaterialApp بيستخدمه أثناء عملية الـ Localization.
 // ============================================================
 
-class AppLocalizationsDelegate
-    extends LocalizationsDelegate<AppLocalizations> {
-
+class AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   // Constructor للـ Delegate.
   const AppLocalizationsDelegate();
-
 
   // ----------------------------------------------------------
   // isSupported()
@@ -568,10 +446,8 @@ class AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) {
-    return locale.languageCode == 'en' ||
-        locale.languageCode == 'ar';
+    return locale.languageCode == 'en' || locale.languageCode == 'ar';
   }
-
 
   // ----------------------------------------------------------
   // load()
@@ -595,7 +471,6 @@ class AppLocalizationsDelegate
   Future<AppLocalizations> load(Locale locale) async {
     return AppLocalizations(locale);
   }
-
 
   // ----------------------------------------------------------
   // shouldReload()

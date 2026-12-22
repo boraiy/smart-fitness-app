@@ -9,16 +9,15 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-
 // ============================================================
 // Main App
 // ============================================================
-// بنستورد الـ FitProApp من main.dart
+// بنستورد الـ FormaApp من main.dart
 // عشان نقدر نشغل التطبيق داخل الاختبار.
 // ============================================================
 
 import 'package:fit_pro/main.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 
 // ============================================================
 // main()
@@ -30,7 +29,6 @@ import 'package:fit_pro/main.dart';
 // ============================================================
 
 void main() {
-
   // ----------------------------------------------------------
   // testWidgets()
   // ----------------------------------------------------------
@@ -43,24 +41,23 @@ void main() {
   // function تحتوي على خطوات الاختبار.
   // ----------------------------------------------------------
 
-  testWidgets('Fit Pro app test', (WidgetTester tester) async {
-
+  testWidgets('Forma AI app test', (WidgetTester tester) async {
     // --------------------------------------------------------
     // pumpWidget()
     // --------------------------------------------------------
     // بنشغل التطبيق داخل بيئة الاختبار.
     //
-    // هنا بنشغل FitProApp بدل ما نشغله على Emulator حقيقي.
+    // هنا بنشغل FormaApp بدل ما نشغله على Emulator حقيقي.
     //
     // tester هو الأداة اللي Flutter بيدينا إياها
     // عشان نتحكم في الـ Widgets أثناء الاختبار.
     // --------------------------------------------------------
 
-    await tester.pumpWidget(const FitProApp());
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const FormaApp());
 
     // Localizations delegates load asynchronously; let them settle first.
     await tester.pumpAndSettle();
-
 
     // --------------------------------------------------------
     // expect()
@@ -68,9 +65,9 @@ void main() {
     // بنستخدم expect عشان نتحقق إن النتيجة الفعلية
     // مطابقة للنتيجة اللي إحنا متوقعينها.
     //
-    // find.text('FIT PRO')
+    // find.text('FORMA AI')
     // معناها:
-    // ابحث داخل الـ Widgets عن Text يحتوي على "FIT PRO".
+    // ابحث داخل الـ Widgets عن Text يحتوي على "FORMA AI".
     //
     // findsOneWidget
     // معناها:
@@ -80,10 +77,9 @@ void main() {
     // لو مش موجود أو موجود أكثر من مرة → الاختبار يفشل.
     // --------------------------------------------------------
 
-    expect(
-      find.text('FIT PRO'),
-      findsOneWidget,
-    );
-
+    expect(find.text('FORMA AI'), findsOneWidget);
+    // No forced guest: sign-in and register are the entry points.
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
   });
 }

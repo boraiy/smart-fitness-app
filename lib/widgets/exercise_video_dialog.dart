@@ -94,10 +94,7 @@ class _ExerciseVideoDialog extends StatelessWidget {
   Future<void> _openInYouTube(BuildContext context) async {
     final uri = Uri.tryParse(videoUrl);
     if (uri == null) return;
-    final launched = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    );
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -114,12 +111,11 @@ class _ExerciseVideoDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const neonGreen = Color(0xFF72FF00);
-    final videoId = extractYouTubeVideoId(videoUrl) ?? '8uoaYwS6iFM';
+    const neonGreen = Color(0xFF86FF3C);
+    final videoId = extractYouTubeVideoId(videoUrl);
     final bgColor = isDark ? const Color(0xFF141714) : Colors.white;
     final textColor = isDark ? Colors.white : const Color(0xFF111111);
-    final mutedColor =
-        isDark ? Colors.white70 : const Color(0xFF555E55);
+    final mutedColor = isDark ? Colors.white70 : const Color(0xFF555E55);
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -128,9 +124,7 @@ class _ExerciseVideoDialog extends StatelessWidget {
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: BorderSide(
-            color: neonGreen.withValues(alpha: 0.35),
-          ),
+          side: BorderSide(color: neonGreen.withValues(alpha: 0.35)),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -170,8 +164,9 @@ class _ExerciseVideoDialog extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color:
-                                  isDark ? neonGreen : const Color(0xFF2B6F00),
+                              color: isDark
+                                  ? neonGreen
+                                  : const Color(0xFF2B6F00),
                             ),
                           ),
                         ],
@@ -206,13 +201,30 @@ class _ExerciseVideoDialog extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 14),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: YouTubeEmbedView(videoId: videoId),
+                if (videoId != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: YouTubeEmbedView(videoId: videoId),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF1D221C)
+                          : const Color(0xFFF3F7F2),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      isArabic
+                          ? 'مفيش فيديو موثق للتمرين ده لسه — مش هنعرض فيديو تمرين تاني مكانه.'
+                          : 'No verified tutorial video for this exercise yet — we will not show a different exercise instead.',
+                      style: TextStyle(color: mutedColor, height: 1.4),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -235,9 +247,13 @@ class _ExerciseVideoDialog extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          isArabic
-                              ? 'شاهد طريقة الأداء الصحيحة قبل بدء التمرين بالكاميرا الذكية.'
-                              : 'Watch the proper technique before starting AI camera tracking.',
+                          isHomeMode
+                              ? (isArabic
+                                    ? 'شاهد طريقة الأداء الصحيحة قبل بدء التمرين بالكاميرا الذكية.'
+                                    : 'Watch the proper technique before starting AI camera tracking.')
+                              : (isArabic
+                                    ? 'شاهد طريقة الأداء الصحيحة، وبعدين نفّذ في الجيم.'
+                                    : 'Watch the proper technique, then perform it in the gym.'),
                           style: TextStyle(
                             color: mutedColor,
                             fontSize: 12,
@@ -277,7 +293,9 @@ class _ExerciseVideoDialog extends StatelessWidget {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _openInYouTube(context),
+                        onPressed: videoId == null
+                            ? null
+                            : () => _openInYouTube(context),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: textColor,
                           side: BorderSide(

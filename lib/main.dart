@@ -1,43 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_translation.dart';
 import 'pages/splash_page.dart';
 import 'services/api_service.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiService.init();
-  // The phone may be on a real device, where 10.0.2.2 is unreachable. Probe
-  // the known URLs once so the model request reaches the running backend.
-  await ApiService.detectBestBaseUrl();
-  // Auth is disabled for now; keep a guest session so the model and CV flows
-  // can be tested without the login/register screens.
-  await ApiService.ensureGuestSession();
+  // Probe the configured server in the background; first frame and the
+  // Login/Register choices never wait on the network, and no guest identity
+  // is planted — the user signs in for real.
+  unawaited(ApiService.detectBestBaseUrl());
   // CV analysis is much more reliable when the sensor orientation is fixed.
   await SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.portraitUp,
   ]);
-  runApp(const FitProApp());
+  runApp(const FormaApp());
 }
 
 // ============================================================
-// FIT PRO APP
+// FORMA AI APP
 // ============================================================
 
-class FitProApp extends StatefulWidget {
-  const FitProApp({super.key});
+class FormaApp extends StatefulWidget {
+  const FormaApp({super.key});
 
   @override
-  State<FitProApp> createState() => _FitProAppState();
+  State<FormaApp> createState() => _FormaAppState();
 }
 
 // ============================================================
 // APP STATE
 // ============================================================
 
-class _FitProAppState extends State<FitProApp> {
+class _FormaAppState extends State<FormaApp> {
   // ==========================================================
   // Current Language
   // ==========================================================
@@ -56,10 +59,12 @@ class _FitProAppState extends State<FitProApp> {
 
   void _changeLanguage(Locale locale) {
     if (!mounted) return;
-
-    setState(() {
-      _locale = locale;
-    });
+    setState(() => _locale = locale);
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.setString('app_locale', locale.languageCode),
+      ),
+    );
   }
 
   // ==========================================================
@@ -68,11 +73,33 @@ class _FitProAppState extends State<FitProApp> {
 
   void _toggleTheme() {
     if (!mounted) return;
-
     setState(() {
       _themeMode = _themeMode == ThemeMode.dark
           ? ThemeMode.light
           : ThemeMode.dark;
+    });
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (prefs) =>
+            prefs.setBool('app_dark_theme', _themeMode == ThemeMode.dark),
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restorePreferences());
+  }
+
+  Future<void> _restorePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      final locale = prefs.getString('app_locale');
+      if (locale == 'ar' || locale == 'en') _locale = Locale(locale!);
+      final dark = prefs.getBool('app_dark_theme');
+      if (dark != null) _themeMode = dark ? ThemeMode.dark : ThemeMode.light;
     });
   }
 
@@ -85,12 +112,11 @@ class _FitProAppState extends State<FitProApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
 
-      title: 'Fit Pro',
+      title: 'Forma AI',
 
       // ======================================================
       // Localization
       // ======================================================
-
       supportedLocales: AppLocalizations.supportedLocales,
 
       localizationsDelegates: const [
@@ -105,69 +131,30 @@ class _FitProAppState extends State<FitProApp> {
       // ======================================================
       // Locale Resolution
       // ======================================================
-
-      localeResolutionCallback: (
-          Locale? deviceLocale,
-          Iterable<Locale> supportedLocales,
-          ) {
-        if (deviceLocale != null) {
-          for (final supportedLocale in supportedLocales) {
-            if (supportedLocale.languageCode ==
-                deviceLocale.languageCode) {
-              return supportedLocale;
+      localeResolutionCallback:
+          (Locale? deviceLocale, Iterable<Locale> supportedLocales) {
+            if (deviceLocale != null) {
+              for (final supportedLocale in supportedLocales) {
+                if (supportedLocale.languageCode == deviceLocale.languageCode) {
+                  return supportedLocale;
+                }
+              }
             }
-          }
-        }
 
-        return const Locale('en');
-      },
+            return const Locale('en');
+          },
 
-      // ======================================================
-      // LIGHT THEME
-      // ======================================================
-
-      theme: ThemeData(
-        brightness: Brightness.light,
-
-        scaffoldBackgroundColor:
-        const Color(0xFFF4F7F4),
-
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7CFF00),
-          brightness: Brightness.light,
-        ),
-
-        useMaterial3: true,
-      ),
-
-      // ======================================================
-      // DARK THEME
-      // ======================================================
-
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-
-        scaffoldBackgroundColor:
-        const Color(0xFF07100D),
-
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7CFF00),
-          brightness: Brightness.dark,
-        ),
-
-        useMaterial3: true,
-      ),
+      theme: FormaTheme.light(),
+      darkTheme: FormaTheme.dark(),
 
       // ======================================================
       // CURRENT THEME
       // ======================================================
-
       themeMode: _themeMode,
 
       // ======================================================
       // SPLASH PAGE
       // ======================================================
-
       home: SplashPage(
         onLocaleChanged: _changeLanguage,
         onThemeChanged: _toggleTheme,

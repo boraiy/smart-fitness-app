@@ -1,6 +1,6 @@
 name: fit_pro
 
-description: "AI-powered fitness application"
+description: "Forma AI - AI fitness coach with Home camera tracking and Gym weekly plans"
 
 publish_to: "none"
 
@@ -19,7 +19,6 @@ dependencies:
   cupertino_icons: ^1.0.8
 
   shared_preferences: ^2.5.3
-  animated_splash_screen: ^1.3.0
   http: ^1.6.0
   web_socket_channel: ^3.0.3
   camera: ^0.12.2
@@ -40,6 +39,3 @@ flutter:
 
   assets:
     - assets/images/cbum.png
-    - assets/images/croped-removebg-preview.png
-    - assets/images/de80cfdf-ffe0-4eb0-a227-2e711778c829.png
-    - assets/images/kling_20260926_VIDEO__5536_0.gif

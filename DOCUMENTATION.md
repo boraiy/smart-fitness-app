@@ -1,9 +1,11 @@
-# FIT PRO — التوثيق الكامل (من البداية للنهاية)
+# FORMA AI — التوثيق الكامل (من البداية للنهاية)
 
 > آخر تحديث: 27 Nov 2026  
 > المشروع: `D:\Mobile-App-main` (Flutter، اسم الحزمة `fit_pro`)  
 > الباك إند: `C:\Users\ASUS\Downloads\smart-fitness-backend\smart-fitness-backend` (FastAPI)  
 > الحالة: كل التغييرات محلية وغير مفروعة في Git (مفيش repo).
+
+> **تنبيه (2026-12-23):** أجزاء الـ guest session والـ Store وعناوين LAN في الوثيقة دي تاريخية واتلغت. الحالة الحالية: تسجيل دخول حقيقي من Splash، مفيش Store، المدرب الذكي تاب/FAB، Home كاميرا AI وGym جدول أسبوعي، ورابط السيرفر من `--dart-define=API_BASE_URL` أو إعداد Server URL جوه التطبيق. المرجع الحالي هو `README.md`.
 
 ---
 

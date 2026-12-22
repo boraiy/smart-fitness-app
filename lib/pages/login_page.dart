@@ -5,9 +5,10 @@ import '../app_translation.dart';
 import '../services/api_service.dart';
 import 'dashboard_page.dart';
 import 'register_page.dart';
+import 'user_info.dart';
 
 /// ============================================================
-/// FIT PRO - Login Page
+/// FORMA AI - Login Page
 /// ============================================================
 /// شاشة تسجيل الدخول.
 ///
@@ -30,17 +31,13 @@ class LoginPage extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final VoidCallback? onThemeChanged;
 
-  const LoginPage({
-    super.key,
-    this.onLocaleChanged,
-    this.onThemeChanged,
-  });
+  const LoginPage({super.key, this.onLocaleChanged, this.onThemeChanged});
 
   // ==========================================================
   // Neon Green
   // ==========================================================
 
-  static const Color neonGreen = Color(0xFF72FF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -92,10 +89,7 @@ class _LoginPageState extends State<LoginPage> {
       _errorMessage = null;
     });
 
-    final result = await ApiService.login(
-      email: email,
-      password: password,
-    );
+    final result = await ApiService.login(email: email, password: password);
 
     if (!mounted) return;
 
@@ -116,22 +110,59 @@ class _LoginPageState extends State<LoginPage> {
     }
 
     final data = result.data;
-    if (data is Map) {
-      await ApiService.saveSession(
-        Map<String, dynamic>.from(data),
-      );
+    if (data is! Map) {
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'The server returned an unexpected sign-in response.';
+      });
+      return;
     }
-
+    await ApiService.saveSession(Map<String, dynamic>.from(data));
     if (!mounted) return;
 
-    Navigator.pushReplacement(
+    final userId = await ApiService.userId();
+    if (userId == null || await ApiService.accessToken() == null) {
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage =
+            'Sign-in did not return a session. Confirm your email, then try again.';
+      });
+      return;
+    }
+
+    // Fetch the real profile before routing: a returning user lands on
+    // their own dashboard, a new user goes through onboarding.
+    final profileResult = await ApiService.fetchProfile(userId);
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    final bool needsOnboarding;
+    if (profileResult.success && profileResult.data is Map) {
+      needsOnboarding = !ApiService.profileHasMeasurements(
+        Map<String, dynamic>.from(profileResult.data as Map),
+      );
+    } else {
+      needsOnboarding = await ApiService.needsOnboarding();
+    }
+    if (!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
-        builder: (_) => DashboardPage(
-          onLocaleChanged: widget.onLocaleChanged,
-          onThemeChanged: widget.onThemeChanged,
-        ),
+        builder: (_) => needsOnboarding
+            ? UserInfoPage(
+                userId: userId,
+                fullName: data['full_name']?.toString(),
+                email: email,
+                onLocaleChanged: widget.onLocaleChanged,
+                onThemeChanged: widget.onThemeChanged,
+              )
+            : DashboardPage(
+                onLocaleChanged: widget.onLocaleChanged,
+                onThemeChanged: widget.onThemeChanged,
+              ),
       ),
+      (route) => false,
     );
   }
 
@@ -139,74 +170,8 @@ class _LoginPageState extends State<LoginPage> {
   // Server Settings
   // ==========================================================
 
-  Future<void> _openServerSettings() async {
-    final controller = TextEditingController(text: ApiService.baseUrl);
-
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Backend server'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Use 10.0.2.2 for the Android emulator, or the computer LAN IP '
-                'for a real phone (for example http://192.168.1.20:8000).',
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'API base URL',
-                  hintText: 'http://192.168.1.20:8000',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                controller.text,
-              ),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-
-    controller.dispose();
-
-    if (result == null || result.trim().isEmpty) return;
-
-    await ApiService.setBaseUrl(result);
-
-    if (!mounted) return;
-
-    final connected = await ApiService.testConnection();
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          connected
-              ? 'Connected to ${ApiService.baseUrl}'
-              : 'Saved ${ApiService.baseUrl} but the server did not respond.',
-        ),
-        backgroundColor:
-        connected ? const Color(0xFF1B5E20) : const Color(0xFFB00020),
-      ),
-    );
-  }
+  Future<void> _openServerSettings() =>
+      ApiService.showServerSettingsDialog(context);
 
   @override
   Widget build(BuildContext context) {
@@ -216,8 +181,7 @@ class _LoginPageState extends State<LoginPage> {
     // Theme
     // ========================================================
 
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // ========================================================
     // Dynamic Colors
@@ -227,17 +191,13 @@ class _LoginPageState extends State<LoginPage> {
         ? const Color(0xFF020B08)
         : const Color(0xFFF5F8F5);
 
-    final cardColor = isDark
-        ? const Color(0xFF091712)
-        : Colors.white;
+    final cardColor = isDark ? const Color(0xFF091712) : Colors.white;
 
     final borderColor = isDark
         ? const Color(0xFF1B3B27)
         : const Color(0xFFD5E4D8);
 
-    final primaryTextColor = isDark
-        ? Colors.white
-        : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
 
     final secondaryTextColor = isDark
         ? const Color(0xFF8AAE9C)
@@ -250,13 +210,12 @@ class _LoginPageState extends State<LoginPage> {
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
         statusBarColor: backgroundColor,
-        statusBarIconBrightness:
-        isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness:
-        isDark ? Brightness.dark : Brightness.light,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: backgroundColor,
-        systemNavigationBarIconBrightness:
-        isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
     );
 
@@ -270,33 +229,20 @@ class _LoginPageState extends State<LoginPage> {
             // Grid Background
             // ==================================================
 
-            Positioned.fill(
-              child: _GridBackground(
-                isDark: isDark,
-              ),
-            ),
+            Positioned.fill(child: _GridBackground(isDark: isDark)),
 
             // ==================================================
             // Main Content
             // ==================================================
-
             Positioned.fill(
               child: SingleChildScrollView(
-                physics:
-                const BouncingScrollPhysics(),
+                physics: const BouncingScrollPhysics(),
 
                 child: Padding(
-                  padding:
-                  const EdgeInsets.fromLTRB(
-                    24,
-                    14,
-                    24,
-                    28,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
 
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
 
                     children: [
                       // ==================================================
@@ -307,8 +253,7 @@ class _LoginPageState extends State<LoginPage> {
                         height: 62,
 
                         child: Stack(
-                          alignment:
-                          Alignment.center,
+                          alignment: Alignment.center,
 
                           children: [
                             // =================================================
@@ -316,8 +261,7 @@ class _LoginPageState extends State<LoginPage> {
                             // =================================================
 
                             Align(
-                              alignment:
-                              Alignment.centerLeft,
+                              alignment: Alignment.centerLeft,
 
                               child: SizedBox(
                                 width: 40,
@@ -325,44 +269,27 @@ class _LoginPageState extends State<LoginPage> {
 
                                 child: IconButton(
                                   onPressed: () {
-                                    Navigator.pop(
-                                      context,
-                                    );
+                                    Navigator.pop(context);
                                   },
 
-                                  padding:
-                                  EdgeInsets.zero,
+                                  padding: EdgeInsets.zero,
 
                                   // السهم ثابت ناحية الشمال
                                   icon: const Icon(
                                     Icons.chevron_left,
-                                    textDirection:
-                                    TextDirection.ltr,
+                                    textDirection: TextDirection.ltr,
                                     size: 25,
                                   ),
 
-                                  color:
-                                  primaryTextColor,
+                                  color: primaryTextColor,
 
-                                  style:
-                                  IconButton
-                                      .styleFrom(
-                                    backgroundColor:
-                                    cardColor,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: cardColor,
 
-                                    side:
-                                    BorderSide(
-                                      color:
-                                      borderColor,
-                                    ),
+                                    side: BorderSide(color: borderColor),
 
-                                    shape:
-                                    RoundedRectangleBorder(
-                                      borderRadius:
-                                      BorderRadius
-                                          .circular(
-                                        12,
-                                      ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
                                   ),
                                 ),
@@ -370,20 +297,15 @@ class _LoginPageState extends State<LoginPage> {
                             ),
 
                             // =================================================
-                            // FIT PRO LOGO
+                            // FORMA AI LOGO
                             // =================================================
-
-                            _FitProLogo(
-                              isDark: isDark,
-                            ),
+                            _FormaLogo(isDark: isDark),
 
                             // =================================================
                             // SERVER SETTINGS
                             // =================================================
-
                             Align(
-                              alignment:
-                              Alignment.centerRight,
+                              alignment: Alignment.centerRight,
 
                               child: SizedBox(
                                 width: 40,
@@ -393,34 +315,22 @@ class _LoginPageState extends State<LoginPage> {
                                   onPressed: _openServerSettings,
                                   tooltip: 'Backend server',
 
-                                  padding:
-                                  EdgeInsets.zero,
+                                  padding: EdgeInsets.zero,
 
                                   icon: const Icon(
                                     Icons.dns_outlined,
                                     size: 20,
                                   ),
 
-                                  color:
-                                  primaryTextColor,
+                                  color: primaryTextColor,
 
-                                  style:
-                                  IconButton.styleFrom(
-                                    backgroundColor:
-                                    cardColor,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: cardColor,
 
-                                    side:
-                                    BorderSide(
-                                      color:
-                                      borderColor,
-                                    ),
+                                    side: BorderSide(color: borderColor),
 
-                                    shape:
-                                    RoundedRectangleBorder(
-                                      borderRadius:
-                                      BorderRadius.circular(
-                                        12,
-                                      ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
                                   ),
                                 ),
@@ -435,27 +345,18 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // WELCOME
                       // ==================================================
-
                       Text(
                         t.welcomeBack,
 
-                        textDirection:
-                        _getTextDirection(
-                          context,
-                        ),
+                        textDirection: _getTextDirection(context),
 
-                        textAlign:
-                        _getTextAlign(
-                          context,
-                        ),
+                        textAlign: _getTextAlign(context),
 
                         style: TextStyle(
-                          color:
-                          primaryTextColor,
+                          color: primaryTextColor,
                           fontSize: 32,
                           height: 1.05,
-                          fontWeight:
-                          FontWeight.w900,
+                          fontWeight: FontWeight.w900,
                           letterSpacing: -1.1,
                         ),
                       ),
@@ -465,27 +366,18 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // DESCRIPTION
                       // ==================================================
-
                       Text(
                         t.loginDescription,
 
-                        textDirection:
-                        _getTextDirection(
-                          context,
-                        ),
+                        textDirection: _getTextDirection(context),
 
-                        textAlign:
-                        _getTextAlign(
-                          context,
-                        ),
+                        textAlign: _getTextAlign(context),
 
                         style: TextStyle(
-                          color:
-                          secondaryTextColor,
+                          color: secondaryTextColor,
                           fontSize: 14,
                           height: 1.4,
-                          fontWeight:
-                          FontWeight.w500,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
 
@@ -494,45 +386,29 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // EMAIL
                       // ==================================================
-
-                      _FieldTitle(
-                        text:
-                        t.email.toUpperCase(),
-                      ),
+                      _FieldTitle(text: t.email.toUpperCase()),
 
                       const SizedBox(height: 9),
 
                       TextField(
                         controller: _emailController,
 
-                        keyboardType:
-                        TextInputType
-                            .emailAddress,
+                        keyboardType: TextInputType.emailAddress,
 
-                        cursorColor:
-                        LoginPage
-                            .neonGreen,
+                        cursorColor: LoginPage.neonGreen,
 
                         style: TextStyle(
-                          color:
-                          primaryTextColor,
+                          color: primaryTextColor,
                           fontSize: 14,
-                          fontWeight:
-                          FontWeight.w500,
+                          fontWeight: FontWeight.w500,
                         ),
 
-                        decoration:
-                        _inputDecoration(
-                          hintText:
-                          t.enterEmail,
-                          icon:
-                          Icons.mail_outline,
-                          cardColor:
-                          cardColor,
-                          borderColor:
-                          borderColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                        decoration: _inputDecoration(
+                          hintText: t.enterEmail,
+                          icon: Icons.mail_outline,
+                          cardColor: cardColor,
+                          borderColor: borderColor,
+                          secondaryTextColor: secondaryTextColor,
                         ),
                       ),
 
@@ -541,67 +417,131 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // PASSWORD
                       // ==================================================
-
-                      _FieldTitle(
-                        text:
-                        t.password.toUpperCase(),
-                      ),
+                      _FieldTitle(text: t.password.toUpperCase()),
 
                       const SizedBox(height: 9),
 
                       TextField(
                         controller: _passwordController,
 
-                        obscureText:
-                        _obscurePassword,
+                        obscureText: _obscurePassword,
 
-                        cursorColor:
-                        LoginPage
-                            .neonGreen,
+                        cursorColor: LoginPage.neonGreen,
 
                         style: TextStyle(
-                          color:
-                          primaryTextColor,
+                          color: primaryTextColor,
                           fontSize: 14,
-                          fontWeight:
-                          FontWeight.w500,
+                          fontWeight: FontWeight.w500,
                         ),
 
-                        decoration:
-                        _inputDecoration(
-                          hintText:
-                          t.enterPassword,
+                        decoration: _inputDecoration(
+                          hintText: t.enterPassword,
 
-                          icon:
-                          Icons.lock_outline,
+                          icon: Icons.lock_outline,
 
-                          cardColor:
-                          cardColor,
+                          cardColor: cardColor,
 
-                          borderColor:
-                          borderColor,
+                          borderColor: borderColor,
 
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
 
-                          suffixIcon:
-                          IconButton(
+                          suffixIcon: IconButton(
                             onPressed: () {
                               setState(() {
-                                _obscurePassword =
-                                !_obscurePassword;
+                                _obscurePassword = !_obscurePassword;
                               });
                             },
 
                             icon: Icon(
                               _obscurePassword
-                                  ? Icons
-                                  .visibility_outlined
-                                  : Icons
-                                  .visibility_off_outlined,
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
 
-                              color:
-                              secondaryTextColor,
+                              color: secondaryTextColor,
+
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 32),
+
+                      // ==================================================
+                      // EMAIL
+                      // ==================================================
+                      _FieldTitle(text: t.email.toUpperCase()),
+
+                      const SizedBox(height: 9),
+
+                      TextField(
+                        controller: _emailController,
+
+                        keyboardType: TextInputType.emailAddress,
+
+                        cursorColor: LoginPage.neonGreen,
+
+                        style: TextStyle(
+                          color: primaryTextColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+
+                        decoration: _inputDecoration(
+                          hintText: t.enterEmail,
+                          icon: Icons.mail_outline,
+                          cardColor: cardColor,
+                          borderColor: borderColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 17),
+
+                      // ==================================================
+                      // PASSWORD
+                      // ==================================================
+                      _FieldTitle(text: t.password.toUpperCase()),
+
+                      const SizedBox(height: 9),
+
+                      TextField(
+                        controller: _passwordController,
+
+                        obscureText: _obscurePassword,
+
+                        cursorColor: LoginPage.neonGreen,
+
+                        style: TextStyle(
+                          color: primaryTextColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+
+                        decoration: _inputDecoration(
+                          hintText: t.enterPassword,
+
+                          icon: Icons.lock_outline,
+
+                          cardColor: cardColor,
+
+                          borderColor: borderColor,
+
+                          secondaryTextColor: secondaryTextColor,
+
+                          suffixIcon: IconButton(
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
+
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+
+                              color: secondaryTextColor,
 
                               size: 20,
                             ),
@@ -612,50 +552,34 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // FORGOT PASSWORD
                       // ==================================================
-
                       Align(
-                        alignment:
-                        AlignmentDirectional
-                            .centerEnd,
+                        alignment: AlignmentDirectional.centerEnd,
 
                         child: TextButton(
                           onPressed: () {},
 
-                          style:
-                          TextButton.styleFrom(
-                            padding:
-                            const EdgeInsets
-                                .only(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.only(
                               top: 10,
                               left: 4,
                               right: 0,
                               bottom: 0,
                             ),
 
-                            minimumSize:
-                            Size.zero,
+                            minimumSize: Size.zero,
 
-                            tapTargetSize:
-                            MaterialTapTargetSize
-                                .shrinkWrap,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
 
                           child: Text(
                             t.forgotPassword,
 
-                            textDirection:
-                            _getTextDirection(
-                              context,
-                            ),
+                            textDirection: _getTextDirection(context),
 
-                            style:
-                            const TextStyle(
-                              color:
-                              LoginPage
-                                  .neonGreen,
+                            style: const TextStyle(
+                              color: LoginPage.neonGreen,
                               fontSize: 12,
-                              fontWeight:
-                              FontWeight.w800,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -666,7 +590,6 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // SERVER ERROR
                       // ==================================================
-
                       if (_errorMessage != null) ...[
                         Container(
                           width: double.infinity,
@@ -676,12 +599,14 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFB00020)
-                                .withValues(alpha: 0.10),
+                            color: const Color(
+                              0xFFB00020,
+                            ).withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: const Color(0xFFB00020)
-                                  .withValues(alpha: 0.45),
+                              color: const Color(
+                                0xFFB00020,
+                              ).withValues(alpha: 0.45),
                             ),
                           ),
                           child: Text(
@@ -699,242 +624,99 @@ class _LoginPageState extends State<LoginPage> {
                       // ==================================================
                       // LOGIN BUTTON
                       // ==================================================
-
                       SizedBox(
                         width: double.infinity,
                         height: 58,
 
                         child: DecoratedBox(
-                          decoration:
-                          BoxDecoration(
-                            borderRadius:
-                            BorderRadius
-                                .circular(
-                              18,
-                            ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
 
                             boxShadow: [
                               BoxShadow(
-                                color:
-                                LoginPage
-                                    .neonGreen
-                                    .withValues(
-                                  alpha: isDark
-                                      ? 0.35
-                                      : 0.20,
+                                color: LoginPage.neonGreen.withValues(
+                                  alpha: isDark ? 0.35 : 0.20,
                                 ),
 
-                                blurRadius:
-                                isDark
-                                    ? 25
-                                    : 15,
+                                blurRadius: isDark ? 25 : 15,
 
                                 spreadRadius: 2,
 
-                                offset:
-                                const Offset(
-                                  0,
-                                  7,
-                                ),
+                                offset: const Offset(0, 7),
                               ),
                             ],
                           ),
 
-                          child:
-                          ElevatedButton(
+                          child: ElevatedButton(
                             // ==================================================
                             // LOGIN → BACKEND → DASHBOARD (HOME)
                             // ==================================================
 
-                            onPressed:
-                            _isSubmitting ? null : _signIn,
+                            onPressed: _isSubmitting ? null : _signIn,
 
-                            style:
-                            ElevatedButton
-                                .styleFrom(
-                              backgroundColor:
-                              LoginPage
-                                  .neonGreen,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: LoginPage.neonGreen,
 
-                              foregroundColor:
-                              Colors.black,
+                              foregroundColor: Colors.black,
 
                               elevation: 0,
 
-                              shape:
-                              RoundedRectangleBorder(
-                                borderRadius:
-                                BorderRadius
-                                    .circular(
-                                  18,
-                                ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
                               ),
                             ),
 
                             child: _isSubmitting
                                 ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.black,
-                              ),
-                            )
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Colors.black,
+                                    ),
+                                  )
                                 : Row(
-                              mainAxisAlignment:
-                              MainAxisAlignment
-                                  .center,
+                                    mainAxisAlignment: MainAxisAlignment.center,
 
-                              children: [
-                                Text(
-                                  t.login
-                                      .toUpperCase(),
+                                    children: [
+                                      Text(
+                                        t.login.toUpperCase(),
 
-                                  textDirection:
-                                  _getTextDirection(
-                                    context,
+                                        textDirection: _getTextDirection(
+                                          context,
+                                        ),
+
+                                        style: const TextStyle(
+                                          color: Colors.black,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.5,
+                                        ),
+                                      ),
+
+                                      const SizedBox(width: 10),
+
+                                      const Text(
+                                        '→',
+
+                                        style: TextStyle(
+                                          color: Colors.black,
+                                          fontSize: 23,
+                                          height: 1,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-
-                                  style:
-                                  const TextStyle(
-                                    color:
-                                    Colors.black,
-                                    fontSize: 14,
-                                    fontWeight:
-                                    FontWeight
-                                        .w900,
-                                    letterSpacing:
-                                    1.5,
-                                  ),
-                                ),
-
-                                const SizedBox(
-                                  width: 10,
-                                ),
-
-                                const Text(
-                                  '→',
-
-                                  style:
-                                  TextStyle(
-                                    color:
-                                    Colors.black,
-                                    fontSize: 23,
-                                    height: 1,
-                                    fontWeight:
-                                    FontWeight
-                                        .w700,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 35),
-
-                      // ==================================================
-                      // OR
-                      // ==================================================
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              height: 1,
-                              color:
-                              borderColor,
-                            ),
-                          ),
-
-                          Padding(
-                            padding:
-                            const EdgeInsets
-                                .symmetric(
-                              horizontal: 14,
-                            ),
-
-                            child: Text(
-                              t.or,
-
-                              style: TextStyle(
-                                color:
-                                secondaryTextColor,
-                                fontSize: 11,
-                                fontWeight:
-                                FontWeight.w600,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                          ),
-
-                          Expanded(
-                            child: Container(
-                              height: 1,
-                              color:
-                              borderColor,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // ==================================================
-                      // GOOGLE
-                      // ==================================================
-
-                      _SocialButton(
-                        icon:
-                        const _GoogleIcon(),
-
-                        text:
-                        t.continueWithGoogle,
-
-                        cardColor:
-                        cardColor,
-
-                        borderColor:
-                        borderColor,
-
-                        textColor:
-                        primaryTextColor,
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // ==================================================
-                      // APPLE
-                      // ==================================================
-
-                      _SocialButton(
-                        icon: Icon(
-                          Icons.apple,
-                          color:
-                          primaryTextColor,
-                          size: 20,
-                        ),
-
-                        text:
-                        t.continueWithApple,
-
-                        cardColor:
-                        cardColor,
-
-                        borderColor:
-                        borderColor,
-
-                        textColor:
-                        primaryTextColor,
-                      ),
-
-                      const SizedBox(height: 40),
+                      const SizedBox(height: 28),
 
                       // ==================================================
                       // SIGN UP
                       // ==================================================
-
                       Center(
                         child: TextButton(
                           onPressed: () {
@@ -948,11 +730,9 @@ class _LoginPageState extends State<LoginPage> {
                               MaterialPageRoute(
                                 builder: (context) {
                                   return RegisterPage(
-                                    onLocaleChanged:
-                                    widget.onLocaleChanged,
+                                    onLocaleChanged: widget.onLocaleChanged,
 
-                                    onThemeChanged:
-                                    widget.onThemeChanged,
+                                    onThemeChanged: widget.onThemeChanged,
                                   );
                                 },
                               ),
@@ -962,51 +742,37 @@ class _LoginPageState extends State<LoginPage> {
                           style: TextButton.styleFrom(
                             padding: EdgeInsets.zero,
                             minimumSize: Size.zero,
-                            tapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
 
                           child: Text.rich(
                             TextSpan(
                               children: [
                                 TextSpan(
-                                  text:
-                                  t.dontHaveAccount,
+                                  text: t.dontHaveAccount,
 
                                   style: TextStyle(
-                                    color:
-                                    secondaryTextColor,
+                                    color: secondaryTextColor,
                                     fontSize: 12,
-                                    fontWeight:
-                                    FontWeight.w500,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
 
-                                const TextSpan(
-                                  text: ' ',
-                                ),
+                                const TextSpan(text: ' '),
 
                                 TextSpan(
-                                  text:
-                                  t.signUp,
+                                  text: t.signUp,
 
-                                  style:
-                                  const TextStyle(
-                                    color:
-                                    LoginPage
-                                        .neonGreen,
+                                  style: const TextStyle(
+                                    color: LoginPage.neonGreen,
                                     fontSize: 12,
-                                    fontWeight:
-                                    FontWeight.w900,
+                                    fontWeight: FontWeight.w900,
                                   ),
                                 ),
                               ],
                             ),
 
-                            textDirection:
-                            _getTextDirection(
-                              context,
-                            ),
+                            textDirection: _getTextDirection(context),
                           ),
                         ),
                       ),
@@ -1045,11 +811,7 @@ InputDecoration _inputDecoration({
       fontWeight: FontWeight.w500,
     ),
 
-    prefixIcon: Icon(
-      icon,
-      color: secondaryTextColor,
-      size: 19,
-    ),
+    prefixIcon: Icon(icon, color: secondaryTextColor, size: 19),
 
     suffixIcon: suffixIcon,
 
@@ -1057,33 +819,18 @@ InputDecoration _inputDecoration({
 
     fillColor: cardColor,
 
-    contentPadding:
-    const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 18,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(17),
+
+      borderSide: BorderSide(color: borderColor, width: 1),
     ),
 
-    enabledBorder:
-    OutlineInputBorder(
-      borderRadius:
-      BorderRadius.circular(17),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(17),
 
-      borderSide: BorderSide(
-        color: borderColor,
-        width: 1,
-      ),
-    ),
-
-    focusedBorder:
-    OutlineInputBorder(
-      borderRadius:
-      BorderRadius.circular(17),
-
-      borderSide:
-      const BorderSide(
-        color: LoginPage.neonGreen,
-        width: 1.2,
-      ),
+      borderSide: const BorderSide(color: LoginPage.neonGreen, width: 1.2),
     ),
   );
 }
@@ -1092,30 +839,24 @@ InputDecoration _inputDecoration({
 // Field Title
 // ============================================================
 
-class _FieldTitle
-    extends StatelessWidget {
+class _FieldTitle extends StatelessWidget {
   final String text;
 
-  const _FieldTitle({
-    required this.text,
-  });
+  const _FieldTitle({required this.text});
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
 
-      textDirection:
-      _getTextDirection(context),
+      textDirection: _getTextDirection(context),
 
-      textAlign:
-      _getTextAlign(context),
+      textAlign: _getTextAlign(context),
 
       style: const TextStyle(
         color: Color(0xFF4C9E00),
         fontSize: 12,
-        fontWeight:
-        FontWeight.w900,
+        fontWeight: FontWeight.w900,
         letterSpacing: 0.8,
       ),
     );
@@ -1123,16 +864,13 @@ class _FieldTitle
 }
 
 // ============================================================
-// FIT PRO LOGO
+// FORMA AI LOGO
 // ============================================================
 
-class _FitProLogo
-    extends StatelessWidget {
+class _FormaLogo extends StatelessWidget {
   final bool isDark;
 
-  const _FitProLogo({
-    required this.isDark,
-  });
+  const _FormaLogo({required this.isDark});
 
   @override
   Widget build(BuildContext context) {
@@ -1140,32 +878,25 @@ class _FitProLogo
       text: TextSpan(
         children: [
           TextSpan(
-            text: 'FIT ',
+            text: 'FORMA ',
 
             style: TextStyle(
-              color: isDark
-                  ? Colors.white
-                  : const Color(
-                0xFF111111,
-              ),
+              color: isDark ? Colors.white : const Color(0xFF111111),
 
               fontSize: 18,
-              fontWeight:
-              FontWeight.w900,
+              fontWeight: FontWeight.w900,
               letterSpacing: 3.2,
             ),
           ),
 
           const TextSpan(
-            text: 'PRO',
+            text: 'AI',
 
             style: TextStyle(
-              color:
-              LoginPage.neonGreen,
+              color: LoginPage.neonGreen,
 
               fontSize: 18,
-              fontWeight:
-              FontWeight.w900,
+              fontWeight: FontWeight.w900,
               letterSpacing: 3.2,
             ),
           ),
@@ -1176,133 +907,17 @@ class _FitProLogo
 }
 
 // ============================================================
-// Social Button
-// ============================================================
-
-class _SocialButton
-    extends StatelessWidget {
-  final Widget icon;
-  final String text;
-  final Color cardColor;
-  final Color borderColor;
-  final Color textColor;
-
-  const _SocialButton({
-    required this.icon,
-    required this.text,
-    required this.cardColor,
-    required this.borderColor,
-    required this.textColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-
-      child: OutlinedButton(
-        onPressed: () {},
-
-        style:
-        OutlinedButton.styleFrom(
-          backgroundColor:
-          cardColor,
-
-          side: BorderSide(
-            color: borderColor,
-            width: 1,
-          ),
-
-          shape:
-          RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(
-              16,
-            ),
-          ),
-
-          padding:
-          const EdgeInsets.symmetric(
-            horizontal: 16,
-          ),
-        ),
-
-        child: Row(
-          mainAxisAlignment:
-          MainAxisAlignment.center,
-
-          children: [
-            icon,
-
-            const SizedBox(width: 11),
-
-            Text(
-              text,
-
-              textDirection:
-              _getTextDirection(
-                context,
-              ),
-
-              style: TextStyle(
-                color: textColor,
-                fontSize: 13,
-                fontWeight:
-                FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ============================================================
-// Google Icon
-// ============================================================
-
-class _GoogleIcon
-    extends StatelessWidget {
-  const _GoogleIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'G',
-
-      style: TextStyle(
-        fontSize: 19,
-        fontWeight:
-        FontWeight.w900,
-        color:
-        Color(0xFF4285F4),
-      ),
-    );
-  }
-}
-
-// ============================================================
 // Grid Background
 // ============================================================
 
-class _GridBackground
-    extends StatelessWidget {
+class _GridBackground extends StatelessWidget {
   final bool isDark;
 
-  const _GridBackground({
-    required this.isDark,
-  });
+  const _GridBackground({required this.isDark});
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter:
-      _GridPainter(
-        isDark: isDark,
-      ),
-    );
+    return CustomPaint(painter: _GridPainter(isDark: isDark));
   }
 }
 
@@ -1310,75 +925,41 @@ class _GridBackground
 // Grid Painter
 // ============================================================
 
-class _GridPainter
-    extends CustomPainter {
+class _GridPainter extends CustomPainter {
   final bool isDark;
 
-  const _GridPainter({
-    required this.isDark,
-  });
+  const _GridPainter({required this.isDark});
 
   @override
-  void paint(
-      Canvas canvas,
-      Size size,
-      ) {
+  void paint(Canvas canvas, Size size) {
     const double gridSize = 32;
 
     final paint = Paint()
       ..color = isDark
-          ? const Color(0xFF0D2118)
-          .withValues(alpha: 0.55)
-          : const Color(0xFFDDE8DF)
-          .withValues(alpha: 0.55)
+          ? const Color(0xFF0D2118).withValues(alpha: 0.55)
+          : const Color(0xFFDDE8DF).withValues(alpha: 0.55)
       ..strokeWidth = 0.5;
 
     // ========================================================
     // Vertical Lines
     // ========================================================
 
-    for (
-    double x = 0;
-    x <= size.width;
-    x += gridSize
-    ) {
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(
-          x,
-          size.height,
-        ),
-        paint,
-      );
+    for (double x = 0; x <= size.width; x += gridSize) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
 
     // ========================================================
     // Horizontal Lines
     // ========================================================
 
-    for (
-    double y = 0;
-    y <= size.height;
-    y += gridSize
-    ) {
-      canvas.drawLine(
-        Offset(0, y),
-        Offset(
-          size.width,
-          y,
-        ),
-        paint,
-      );
+    for (double y = 0; y <= size.height; y += gridSize) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
   }
 
   @override
-  bool shouldRepaint(
-      covariant _GridPainter
-      oldDelegate,
-      ) {
-    return oldDelegate.isDark !=
-        isDark;
+  bool shouldRepaint(covariant _GridPainter oldDelegate) {
+    return oldDelegate.isDark != isDark;
   }
 }
 
@@ -1386,11 +967,8 @@ class _GridPainter
 // Text Direction
 // ============================================================
 
-TextDirection _getTextDirection(
-    BuildContext context,
-    ) {
-  final locale =
-  Localizations.localeOf(context);
+TextDirection _getTextDirection(BuildContext context) {
+  final locale = Localizations.localeOf(context);
 
   if (locale.languageCode == 'ar') {
     return TextDirection.rtl;
@@ -1403,11 +981,8 @@ TextDirection _getTextDirection(
 // Text Align
 // ============================================================
 
-TextAlign _getTextAlign(
-    BuildContext context,
-    ) {
-  final locale =
-  Localizations.localeOf(context);
+TextAlign _getTextAlign(BuildContext context) {
+  final locale = Localizations.localeOf(context);
 
   if (locale.languageCode == 'ar') {
     return TextAlign.right;

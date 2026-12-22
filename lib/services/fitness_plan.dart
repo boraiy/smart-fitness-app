@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// ============================================================
-/// FIT PRO - Backend model response -> UI model
+/// FORMA AI - Backend model response -> UI model
 /// ============================================================
 /// Source of truth: smart-fitness-backend/app/recommendation/schemas.py
 ///
@@ -19,20 +19,15 @@ import 'package:flutter/foundation.dart';
 /// ============================================================
 
 /// Convenience readers for a single JSON map.
-String _text(
-  Map<String, dynamic> map,
-  List<String> keys,
-) =>
+String _text(Map<String, dynamic> map, List<String> keys) =>
     _firstString([map], keys) ?? '';
 
-double _number(
-  Map<String, dynamic> map,
-  List<String> keys,
-) =>
+double _number(Map<String, dynamic> map, List<String> keys) =>
     (_firstNum([map], keys) ?? 0).toDouble();
 
 /// One food inside a meal returned by the nutrition phase.
 class NutritionFood {
+  final int foodId;
   final String name;
   final String nameArabic;
   final double quantity;
@@ -45,6 +40,7 @@ class NutritionFood {
   final double servingWeightG;
 
   const NutritionFood({
+    this.foodId = 0,
     required this.name,
     required this.nameArabic,
     required this.quantity,
@@ -59,6 +55,7 @@ class NutritionFood {
 
   factory NutritionFood.fromJson(Map<String, dynamic> json) {
     return NutritionFood(
+      foodId: _number(json, const ['food_id', 'id']).toInt(),
       name: _text(json, const ['food_name', 'name']).isEmpty
           ? 'Food'
           : _text(json, const ['food_name', 'name']),
@@ -108,13 +105,12 @@ class NutritionMeal {
   factory NutritionMeal.fromJson(Map<String, dynamic> json) {
     final foods = json['foods'] is List
         ? (json['foods'] as List)
-            .whereType<Map>()
-            .map(
-              (food) => NutritionFood.fromJson(
-                Map<String, dynamic>.from(food),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (food) =>
+                    NutritionFood.fromJson(Map<String, dynamic>.from(food)),
+              )
+              .toList()
         : <NutritionFood>[];
 
     return NutritionMeal(
@@ -151,15 +147,16 @@ class NutritionMeal {
   String description(bool isArabic) {
     if (foods.isEmpty) return isArabic ? 'لا توجد أطعمة' : 'No foods listed';
     return foods
-        .map(
-          (food) =>
-              '${food.displayName(isArabic)} (${food.servingLabel})',
-        )
+        .map((food) => '${food.displayName(isArabic)} (${food.servingLabel})')
         .join(' • ');
   }
 }
 
 class ExerciseItem {
+  final int exerciseId;
+  final String bodyRegion;
+  final String muscleGroup;
+  final String equipment;
   final String name;
   final String arabicName;
   final String sets;
@@ -168,6 +165,10 @@ class ExerciseItem {
   final String videoUrl;
 
   const ExerciseItem({
+    this.exerciseId = 0,
+    this.bodyRegion = '',
+    this.muscleGroup = '',
+    this.equipment = '',
     required this.name,
     required this.arabicName,
     required this.sets,
@@ -182,6 +183,10 @@ class ExerciseItem {
         ? videoUrl
         : resolveVideoUrl(name, cvExercise);
     return {
+      'exerciseId': exerciseId,
+      'bodyRegion': bodyRegion,
+      'muscleGroup': muscleGroup,
+      'equipment': equipment,
       'name': name,
       'arabicName': arabicName,
       'sets': sets,
@@ -216,31 +221,31 @@ class ExerciseItem {
   static ExerciseItem fromJson(dynamic value) {
     if (value is String) {
       final name = _prettyName(value);
-      final cvKey = inferCvKey(name);
+      final cvKey = normaliseCvKey(value) ?? inferCvKey(name) ?? '';
       return ExerciseItem(
         name: name,
-        arabicName: name,
-        sets: '3 sets × 10 reps',
-        arabicSets: '٣ مجموعات × ١٠ تكرارات',
+        arabicName: bundledArabicName(cvKey) ?? name,
+        sets: 'Form practice',
+        arabicSets: 'تدريب على الأداء',
         cvExercise: cvKey,
         videoUrl: resolveVideoUrl(name, cvKey),
       );
     }
 
     if (value is! Map) {
-      return ExerciseItem(
+      return const ExerciseItem(
         name: 'Exercise',
         arabicName: 'تمرين',
-        sets: '3 sets × 10 reps',
-        arabicSets: '٣ مجموعات × ١٠ تكرارات',
-        cvExercise: 'PUSH_UP',
-        videoUrl: resolveVideoUrl('Push Up', 'PUSH_UP'),
+        sets: '',
+        arabicSets: '',
+        cvExercise: '',
       );
     }
 
     final map = Map<String, dynamic>.from(value);
 
-    final name = _firstString(map, const [
+    final name =
+        _firstString(map, const [
           'exercise_name',
           'name_en',
           'name',
@@ -252,7 +257,8 @@ class ExerciseItem {
         ]) ??
         'Exercise';
 
-    final arabicName = _firstString(map, const [
+    final arabicName =
+        _firstString(map, const [
           'exercise_name_ar',
           'name_ar',
           'arabic_name',
@@ -287,14 +293,15 @@ class ExerciseItem {
     } else if (repsCount != null) {
       sets = '$repsCount reps';
     } else {
-      sets = _firstString(map, const [
+      sets =
+          _firstString(map, const [
             'sets_reps_duration',
             'sets_reps',
             'prescription',
             'instructions',
             'description',
           ]) ??
-          '3 sets × 10 reps';
+          '';
     }
 
     if (rest != null && rest.isNotEmpty) {
@@ -313,7 +320,7 @@ class ExerciseItem {
       'key',
     ]);
 
-    final cvKey = normaliseCvKey(rawCv) ?? inferCvKey(name);
+    final cvKey = normaliseCvKey(rawCv) ?? inferCvKey(name) ?? '';
     final rawVideoUrl = _firstString(map, const [
       'video_url',
       'videoUrl',
@@ -322,14 +329,25 @@ class ExerciseItem {
     ]);
 
     return ExerciseItem(
+      exerciseId:
+          int.tryParse(_firstString(map, const ['exercise_id', 'id']) ?? '') ??
+          0,
+      bodyRegion: (_firstString(map, const ['body_region', 'bodyRegion']) ?? '')
+          .toLowerCase(),
+      muscleGroup:
+          _firstString(map, const [
+            'muscle_group',
+            'primary_muscles',
+            'category',
+            'sub_focus',
+          ]) ??
+          '',
+      equipment: _firstString(map, const ['equipment']) ?? '',
       name: name,
       arabicName: arabicName,
       sets: sets,
-      arabicSets: _firstString(map, const [
-            'arabic_sets',
-            'sets_ar',
-            'arabicSets',
-          ]) ??
+      arabicSets:
+          _firstString(map, const ['arabic_sets', 'sets_ar', 'arabicSets']) ??
           sets,
       cvExercise: cvKey,
       videoUrl: resolveVideoUrl(name, cvKey, rawVideoUrl),
@@ -339,7 +357,11 @@ class ExerciseItem {
   static String? normaliseCvKey(String? value) {
     if (value == null) return null;
 
-    var key = value.trim().toUpperCase().replaceAll('-', '_').replaceAll(' ', '_');
+    var key = value
+        .trim()
+        .toUpperCase()
+        .replaceAll('-', '_')
+        .replaceAll(' ', '_');
     const aliases = <String, String>{
       'PUSHUP': 'PUSH_UP',
       'PUSH_UPS': 'PUSH_UP',
@@ -370,96 +392,106 @@ class ExerciseItem {
     return supportedCvKeys.contains(key) ? key : null;
   }
 
-  /// Maps the backend exercise names (English or Arabic) to a supported CV
-  /// tracking key. The name shown to the user stays exactly as the backend
-  /// sent it; only the WebSocket key is translated.
-  static String inferCvKey(String name) {
-    final value = name.toLowerCase();
+  /// Maps a name to a CV key ONLY when it really is one of the 16 tracked
+  /// movements. Gym equipment work (leg press, bench press, ...) returns
+  /// null instead of being silently tracked as a different exercise.
+  static String? inferCvKey(String name) {
+    final value = name.toLowerCase().trim();
+    bool has(List<String> needles) => needles.any(value.contains);
 
-    if (value.contains('hammer') || value.contains('مطرقة')) {
-      return 'HAMMER_CURL';
-    }
-    if (value.contains('wall') || value.contains('حائط') || value.contains('وول سيت')) {
-      return 'WALL_SIT';
-    }
-    if (value.contains('glute') || value.contains('bridge') || value.contains('جسر')) {
+    if (has(['hammer curl', 'مطرقة'])) return 'HAMMER_CURL';
+    if (has(['wall sit', 'حائط', 'وول سيت'])) return 'WALL_SIT';
+    if (has(['glute bridge', 'hip bridge', 'جسر', 'رفع الحوض'])) {
       return 'GLUTE_BRIDGE';
     }
-    if (value.contains('fly') || value.contains('تفتيح')) {
+    if (has(['chest fly', 'dumbbell fly', 'cable fly', 'تفتيح'])) {
       return 'CHEST_FLY';
     }
-    if (value.contains('bent') || value.contains('row') || value.contains('سحب')) {
+    if (has(['bent over row', 'bent-over row', 'bent row'])) {
       return 'BENT_OVER_ROW';
     }
-    if (value.contains('overhead') || value.contains('tricep') || value.contains('ترايسبس خلف')) {
+    if (has(['overhead tricep', 'overhead extension', 'ترايسبس خلف'])) {
       return 'OVERHEAD_TRICEP';
     }
-    if (value.contains('leg raise') || value.contains('رفع الساق')) {
-      return 'LEG_RAISE';
-    }
-    if (value.contains('سكوات') ||
-        value.contains('هاك') ||
-        value.contains('squat') ||
-        value.contains('leg press') ||
-        value.contains('step-up') ||
-        value.contains('step up')) {
-      return 'SQUAT';
-    }
-    if (value.contains('لنج') ||
-        value.contains('lunge') ||
-        value.contains('split') ||
-        value.contains('بلغاري')) {
-      return 'LUNGE';
-    }
-    if (value.contains('lateral') || value.contains('رفرفة جانبية')) {
+    if (has(['leg raise', 'knee raise', 'رفع الساق'])) return 'LEG_RAISE';
+    if (has(['lateral raise', 'side raise', 'رفرفة جانبية'])) {
       return 'LATERAL_RAISE';
     }
-    if (value.contains('كتف') ||
-        value.contains('shoulder') ||
-        value.contains('front raise') ||
-        value.contains('deltoid')) {
+    if (has([
+      'shoulder press',
+      'overhead press',
+      'military press',
+      'ضغط كتف',
+      'بريس كتف',
+    ])) {
       return 'SHOULDER_PRESS';
     }
-    if (value.contains('ديبس') || value.contains('dip') || value.contains('غطس')) {
-      return 'DIPS';
-    }
-    if (value.contains('بلانك') ||
-        value.contains('plank') ||
-        value.contains('crunch') ||
-        value.contains('core') ||
-        value.contains('بطن')) {
-      return 'PLANK';
-    }
-    if (value.contains('سوبرمان') ||
-        value.contains('superman') ||
-        value.contains('deadlift') ||
-        value.contains('back extension') ||
-        value.contains('ظهر')) {
-      return 'SUPERMAN';
-    }
-    if (value.contains('كيرل') ||
-        value.contains('curl') ||
-        value.contains('bicep')) {
-      return 'BICEP_CURL';
-    }
-    if (value.contains('بريس') ||
-        value.contains('فراشة') ||
-        value.contains('push') ||
-        value.contains('bench') ||
-        value.contains('chest') ||
-        value.contains('صدر')) {
+    if (has(['push up', 'push-up', 'pushup', 'تمرين الضغط', 'ضغط أرضي'])) {
       return 'PUSH_UP';
     }
-
-    return 'PUSH_UP';
+    if (has(['bicep curl', 'biceps curl', 'dumbbell curl', 'كيرل باي'])) {
+      return 'BICEP_CURL';
+    }
+    if (has(['superman', 'سوبرمان'])) return 'SUPERMAN';
+    if (has(['plank', 'بلانك'])) return 'PLANK';
+    if (has(['chair dip', 'bench dip', 'dips', 'ديبس'])) return 'DIPS';
+    if (has(['lunge', 'لنج'])) return 'LUNGE';
+    // Plain bodyweight squat only; goblet/hack/sumo/leg-press are gym work.
+    if ((value == 'squat' ||
+            value.contains('bodyweight squat') ||
+            value.contains('air squat') ||
+            value == 'سكوات') &&
+        !has(['goblet', 'hack', 'sumo', 'jump', 'split'])) {
+      return 'SQUAT';
+    }
+    return null;
   }
 
+  static String? bundledArabicName(String cvKey) => _bundledArabicNames[cvKey];
+
+  static const Map<String, String> _bundledArabicNames = {
+    'BICEP_CURL': 'كيرل بايسبس',
+    'HAMMER_CURL': 'هامر كيرل',
+    'SQUAT': 'سكوات',
+    'WALL_SIT': 'وول سيت',
+    'LUNGE': 'لنج',
+    'GLUTE_BRIDGE': 'جسر الجلوتس',
+    'PUSH_UP': 'ضغط أرضي',
+    'CHEST_FLY': 'تفتيح صدر',
+    'SUPERMAN': 'سوبرمان',
+    'BENT_OVER_ROW': 'سحب منحني',
+    'SHOULDER_PRESS': 'ضغط كتف',
+    'LATERAL_RAISE': 'رفرفة جانبية',
+    'DIPS': 'ديبس',
+    'OVERHEAD_TRICEP': 'ترايسبس خلف الرأس',
+    'PLANK': 'بلانك',
+    'LEG_RAISE': 'رفع الساق',
+  };
+
+  /// Verified tutorial video per CV key (checked 2026-12-23; see
+  /// youtube-verification notes). Used as the bundled fallback when the
+  /// backend catalogue is unreachable.
+  static const Map<String, String> coreVideoUrls = {
+    'BICEP_CURL': 'https://www.youtube.com/watch?v=MKWBV29S6c0',
+    'HAMMER_CURL': 'https://www.youtube.com/watch?v=Hy5L3-QJETc',
+    'SQUAT': 'https://www.youtube.com/watch?v=8uoaYwS6iFM',
+    'WALL_SIT': 'https://www.youtube.com/watch?v=cWTZ8Am1Ee0',
+    'LUNGE': 'https://www.youtube.com/watch?v=HIM0GrawvAU',
+    'GLUTE_BRIDGE': 'https://www.youtube.com/watch?v=LORVjN2bg5o',
+    'PUSH_UP': 'https://www.youtube.com/watch?v=pKZ-lkKKMws',
+    'CHEST_FLY': 'https://www.youtube.com/watch?v=rk8YayRoTRQ',
+    'SUPERMAN': 'https://www.youtube.com/watch?v=nuKDHrBlpFs',
+    'BENT_OVER_ROW': 'https://www.youtube.com/watch?v=6gvmcqr226U',
+    'SHOULDER_PRESS': 'https://www.youtube.com/watch?v=k6tzKisR3NY',
+    'LATERAL_RAISE': 'https://www.youtube.com/watch?v=Kl3LEzQ5Zqs',
+    'DIPS': 'https://www.youtube.com/watch?v=4ua3MzaU0QU',
+    'OVERHEAD_TRICEP': 'https://www.youtube.com/watch?v=b_r_LW4HEcM',
+    'PLANK': 'https://www.youtube.com/watch?v=v25dawSzRTM',
+    'LEG_RAISE': 'https://www.youtube.com/watch?v=3oIpxsn6FxQ',
+  };
+
   /// Resolves a verified YouTube tutorial URL for both Gym and Home exercises.
-  static String resolveVideoUrl(
-    String name,
-    String cvKey, [
-    String? rawUrl,
-  ]) {
+  static String resolveVideoUrl(String name, String cvKey, [String? rawUrl]) {
     final candidate = rawUrl?.trim() ?? '';
     if (candidate.isNotEmpty &&
         (candidate.contains('youtube.com/') ||
@@ -468,81 +500,88 @@ class ExerciseItem {
     }
 
     const yt = 'https://www.youtube.com/watch?v=';
-    const coreByCv = <String, String>{
-      'BICEP_CURL': '${yt}MKWBV29S6c0',
-      'HAMMER_CURL': '${yt}Hy5L3-QJETc',
-      'SQUAT': '${yt}8uoaYwS6iFM',
-      'WALL_SIT': '${yt}cWTZ8Am1Ee0',
-      'LUNGE': '${yt}HIM0GrawvAU',
-      'GLUTE_BRIDGE': '${yt}LORVjN2bg5o',
-      'PUSH_UP': '${yt}pKZ-lkKKMws',
-      'CHEST_FLY': '${yt}rk8YayRoTRQ',
-      'SUPERMAN': '${yt}nuKDHrBlpFs',
-      'BENT_OVER_ROW': '${yt}6gvmcqr226U',
-      'SHOULDER_PRESS': '${yt}k6tzKisR3NY',
-      'LATERAL_RAISE': '${yt}Kl3LEzQ5Zqs',
-      'DIPS': '${yt}4ua3MzaU0QU',
-      'OVERHEAD_TRICEP': '${yt}b_r_LW4HEcM',
-      'PLANK': '${yt}v25dawSzRTM',
-      'LEG_RAISE': '${yt}3oIpxsn6FxQ',
-    };
 
     final n = name.toLowerCase();
     // Specific Gym & Home movement patterns (most specific first)
     if (n.contains('bulgarian')) return '${yt}or1frhkjBDc';
     if (n.contains('goblet') || n.contains('جوبلت')) return '${yt}lRYBbchqxtI';
-    if (n.contains('hack squat') || n.contains('هاك')) return '${yt}g9i05umL5vc';
+    if (n.contains('hack squat') || n.contains('هاك'))
+      return '${yt}g9i05umL5vc';
     if (n.contains('sumo squat')) return '${yt}bRCjBCtBGIo';
     if (n.contains('wall sit') || n.contains('حائط') || n.contains('وول سيت')) {
       return '${yt}cWTZ8Am1Ee0';
     }
     if (n.contains('hip thrust')) return '${yt}wYT_Ru0yGD0';
-    if (n.contains('glute bridge') || n.contains('رفع الحوض') || n.contains('جسر')) {
+    if (n.contains('glute bridge') ||
+        n.contains('رفع الحوض') ||
+        n.contains('جسر')) {
       return '${yt}LORVjN2bg5o';
     }
-    if (n.contains('abduction') || n.contains('abductor')) return '${yt}tu4o4quPv2k';
-    if (n.contains('step up') || n.contains('step-up')) return '${yt}PzDbmqL6qo8';
+    if (n.contains('abduction') || n.contains('abductor'))
+      return '${yt}tu4o4quPv2k';
+    if (n.contains('step up') || n.contains('step-up'))
+      return '${yt}PzDbmqL6qo8';
     if (n.contains('leg press')) return '${yt}EotSw18oR9w';
     if (n.contains('leg extension')) return '${yt}w72YiHz15CA';
-    if (n.contains('leg curl') || n.contains('hamstring curl')) return '${yt}xdbEG3xGLI8';
+    if (n.contains('leg curl') || n.contains('hamstring curl'))
+      return '${yt}xdbEG3xGLI8';
     if (n.contains('calf raise')) return '${yt}BxfKOyI8sUg';
-    if (n.contains('leg raise') || n.contains('رفع الساق')) return '${yt}3oIpxsn6FxQ';
+    if (n.contains('leg raise') || n.contains('رفع الساق'))
+      return '${yt}3oIpxsn6FxQ';
     if (n.contains('russian twist')) return '${yt}MKfv0WiTeEQ';
     if (n.contains('side bend')) return '${yt}44DazvtgpGE';
     if (n.contains('crunch') || n.contains('sit-up') || n.contains('sit up')) {
       return '${yt}3zJxX6PvwCc';
     }
     if (n.contains('plank') || n.contains('بلانك')) return '${yt}v25dawSzRTM';
-    if (n.contains('incline') && (n.contains('press') || n.contains('bench') || n.contains('بريس') || n.contains('مائل'))) {
+    if (n.contains('incline') &&
+        (n.contains('press') ||
+            n.contains('bench') ||
+            n.contains('بريس') ||
+            n.contains('مائل'))) {
       return '${yt}8fXfwG4ftaQ';
     }
     if (n.contains('decline') && (n.contains('press') || n.contains('bench'))) {
       return '${yt}a-UFQE4oxWY';
     }
-    if (n.contains('pec deck') || n.contains('machine fly')) return '${yt}a9vQ_hwIksU';
-    if (n.contains('chest press machine') || n.contains('machine chest press')) {
+    if (n.contains('pec deck') || n.contains('machine fly'))
+      return '${yt}a9vQ_hwIksU';
+    if (n.contains('chest press machine') ||
+        n.contains('machine chest press')) {
       return '${yt}Qu7-ceCvq7w';
     }
-    if (n.contains('bench press') || n.contains('flat') && n.contains('press')) {
+    if (n.contains('bench press') ||
+        n.contains('flat') && n.contains('press')) {
       return '${yt}mTaiQemkEpU';
     }
-    if (n.contains('push up') || n.contains('push-up') || n.contains('pushup') || n.contains('ضغط')) {
+    if (n.contains('push up') ||
+        n.contains('push-up') ||
+        n.contains('pushup') ||
+        n.contains('ضغط')) {
       return '${yt}pKZ-lkKKMws';
     }
     if (n.contains('chest fly') || n.contains('fly') || n.contains('تفتيح')) {
       return '${yt}rk8YayRoTRQ';
     }
-    if ((n.contains('single') || n.contains('one arm') || n.contains('one-arm')) && n.contains('row')) {
+    if ((n.contains('single') ||
+            n.contains('one arm') ||
+            n.contains('one-arm')) &&
+        n.contains('row')) {
       return '${yt}i9BJwVCK5VQ';
     }
     if (n.contains('t-bar') || n.contains('t bar')) return '${yt}Nm3M-4fmprk';
     if (n.contains('seated') && n.contains('row')) return '${yt}vwHG9Jfu4sw';
-    if (n.contains('pulldown') || n.contains('pull-up') || n.contains('pull up') || n.contains('pullup')) {
+    if (n.contains('pulldown') ||
+        n.contains('pull-up') ||
+        n.contains('pull up') ||
+        n.contains('pullup')) {
       return '${yt}bNmvKpJSWKM';
     }
     if (n.contains('pullover')) return '${yt}JdzaVp3zEAM';
     if (n.contains('shrug')) return '${yt}rFsSeClGnNA';
-    if (n.contains('rear delt') || n.contains('reverse fly') || n.contains('face pull')) {
+    if (n.contains('rear delt') ||
+        n.contains('reverse fly') ||
+        n.contains('face pull')) {
       return '${yt}LsT-bR_zxLo';
     }
     if (n.contains('rdl') || n.contains('romanian') || n.contains('deadlift')) {
@@ -552,11 +591,15 @@ class ExerciseItem {
       return '${yt}upxW1WlptUE';
     }
     if (n.contains('bent') && n.contains('row')) return '${yt}6gvmcqr226U';
-    if (n.contains('superman') || n.contains('سوبرمان')) return '${yt}nuKDHrBlpFs';
+    if (n.contains('superman') || n.contains('سوبرمان'))
+      return '${yt}nuKDHrBlpFs';
     if (n.contains('arnold')) return '${yt}AjB-UXErljM';
     if (n.contains('front raise')) return '${yt}h9xfpTrAvkE';
-    if (n.contains('lateral') || n.contains('رفرفة جانبية')) return '${yt}Kl3LEzQ5Zqs';
-    if (n.contains('shoulder') || n.contains('كتف') || n.contains('overhead press')) {
+    if (n.contains('lateral') || n.contains('رفرفة جانبية'))
+      return '${yt}Kl3LEzQ5Zqs';
+    if (n.contains('shoulder') ||
+        n.contains('كتف') ||
+        n.contains('overhead press')) {
       return '${yt}k6tzKisR3NY';
     }
     if (n.contains('preacher')) return '${yt}eYrAV7rnol0';
@@ -567,11 +610,15 @@ class ExerciseItem {
     if (n.contains('curl') || n.contains('كيرل') || n.contains('bicep')) {
       return '${yt}MKWBV29S6c0';
     }
-    if (n.contains('skull') || n.contains('lying tricep')) return '${yt}Mq9eoGIiCSU';
+    if (n.contains('skull') || n.contains('lying tricep'))
+      return '${yt}Mq9eoGIiCSU';
     if (n.contains('kickback')) return '${yt}WhBxKbe1-NU';
     if (n.contains('assisted dip')) return '${yt}pMarNxAvHPc';
-    if (n.contains('dip') || n.contains('ديبس') || n.contains('غطس')) return '${yt}4ua3MzaU0QU';
-    if (n.contains('tricep') || n.contains('ترايسبس') || n.contains('pushdown')) {
+    if (n.contains('dip') || n.contains('ديبس') || n.contains('غطس'))
+      return '${yt}4ua3MzaU0QU';
+    if (n.contains('tricep') ||
+        n.contains('ترايسبس') ||
+        n.contains('pushdown')) {
       return '${yt}b_r_LW4HEcM';
     }
     if (n.contains('lunge') || n.contains('لنج') || n.contains('split')) {
@@ -582,8 +629,10 @@ class ExerciseItem {
       return '${yt}OcPs3x1vX1A';
     }
 
-    final normCv = normaliseCvKey(cvKey) ?? cvKey.trim().toUpperCase();
-    return coreByCv[normCv] ?? '${yt}8uoaYwS6iFM';
+    final normCv = normaliseCvKey(cvKey);
+    if (normCv != null) return coreVideoUrls[normCv] ?? '';
+    // Unknown exercise: no video rather than a wrong (squat) video.
+    return '';
   }
 
   static String _prettyName(String value) {
@@ -591,9 +640,11 @@ class ExerciseItem {
     if (cleaned.isEmpty) return 'Exercise';
     return cleaned
         .split(RegExp(r'\s+'))
-        .map((word) => word.isEmpty
-            ? word
-            : '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}')
+        .map(
+          (word) => word.isEmpty
+              ? word
+              : '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}',
+        )
         .join(' ');
   }
 
@@ -605,6 +656,61 @@ class ExerciseItem {
       if (text.isNotEmpty) return text;
     }
     return null;
+  }
+}
+
+/// One training session placed on a real weekday (Mon=1 .. Sun=7).
+class WorkoutDay {
+  final String name;
+  final int weekday;
+  final List<ExerciseItem> exercises;
+  final int minutes;
+  final int calories;
+
+  const WorkoutDay({
+    required this.name,
+    required this.weekday,
+    required this.exercises,
+    this.minutes = 0,
+    this.calories = 0,
+  });
+
+  bool get isRest => exercises.isEmpty;
+
+  String weekdayLabel(bool isArabic) {
+    const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const ar = [
+      'الاتنين',
+      'التلات',
+      'الأربع',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
+    ];
+    return isArabic ? ar[weekday - 1] : en[weekday - 1];
+  }
+
+  String weekdayFullLabel(bool isArabic) {
+    const en = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const ar = [
+      'الاتنين',
+      'التلات',
+      'الأربع',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
+    ];
+    return isArabic ? ar[weekday - 1] : en[weekday - 1];
   }
 }
 
@@ -632,6 +738,11 @@ class FitnessPlan {
   final int workoutMinutes;
   final int workoutCalories;
   final List<ExerciseItem> exercises;
+
+  /// Sessions placed on real weekdays, in week order (Sat first, Egypt).
+  final List<WorkoutDay> days;
+  final int todayWeekday;
+  final bool hasBudgetData;
 
   final String progressionAction;
   final double progressionConfidence;
@@ -665,6 +776,9 @@ class FitnessPlan {
     required this.workoutMinutes,
     required this.workoutCalories,
     required this.exercises,
+    this.days = const [],
+    this.todayWeekday = 1,
+    this.hasBudgetData = false,
     required this.progressionAction,
     required this.progressionConfidence,
     required this.modelType,
@@ -677,7 +791,7 @@ class FitnessPlan {
     required this.raw,
   });
 
-  factory FitnessPlan.fromMap(Map<String, dynamic> source) {
+  factory FitnessPlan.fromMap(Map<String, dynamic> source, {DateTime? now}) {
     final root = _unwrap(source);
 
     final assessment = _nestedMap(root, const ['assessment']);
@@ -701,29 +815,34 @@ class FitnessPlan {
       macros = _nestedMap(nutrition, const ['macros', 'macro_targets']);
     }
 
-    final days = workout['days'] is List
+    final rawDays = workout['days'] is List
         ? List<dynamic>.from(workout['days'] as List)
         : <dynamic>[];
-    final today = days.isNotEmpty && days.first is Map
-        ? Map<String, dynamic>.from(days.first as Map)
-        : <String, dynamic>{};
+    final todayWeekday = (now ?? DateTime.now()).weekday;
+    final schedule = buildSchedule(rawDays);
+    final todaySession = sessionForWeekday(schedule, todayWeekday);
+    final displaySession =
+        todaySession ??
+        (schedule.isNotEmpty ? _nextSession(schedule, todayWeekday) : null);
+    final today = displaySession == null
+        ? <String, dynamic>{}
+        : <String, dynamic>{'day_name': displaySession.name};
 
-    final calories = _firstNum([
-          assessment,
-          nutrition,
-          workout,
-          root,
-        ], const [
-          'target_calories',
-          'daily_calories',
-          'calories_target',
-          'calorie_target',
-          'target_kcal',
-          'calories',
-          'kcal',
-          'tdee_kcal',
-        ]) ??
-        2200;
+    final calories =
+        _firstNum(
+          [assessment, nutrition, workout, root],
+          const [
+            'target_calories',
+            'daily_calories',
+            'calories_target',
+            'calorie_target',
+            'target_kcal',
+            'calories',
+            'kcal',
+            'tdee_kcal',
+          ],
+        ) ??
+        0;
 
     double macro(String key, double fallback) {
       final names = <String>[
@@ -739,84 +858,74 @@ class FitnessPlan {
             assessment,
             macros,
             root,
-          ], names)
-          ?.toDouble() ??
+          ], names)?.toDouble() ??
           fallback;
     }
 
     double actual(String key) {
-      return _firstNum([
-            nutrition,
-            root,
-          ], [
-            'actual_${key}_g',
-            if (key == 'calories') 'actual_calories',
-            '${key}_g',
-          ])
-          ?.toDouble() ??
+      return _firstNum(
+            [nutrition, root],
+            [
+              'actual_${key}_g',
+              if (key == 'calories') 'actual_calories',
+              '${key}_g',
+            ],
+          )?.toDouble() ??
           0;
     }
 
-    final parsedExercises = _todayExercises(
-      root: root,
-      workout: workout,
-      today: today,
-    );
+    final parsedExercises =
+        displaySession?.exercises ??
+        _todayExercises(root: root, workout: workout, today: today);
 
-    final title = _firstString([
-          today,
-          workout,
-          root,
-        ], const [
-          'day_name',
-          'title',
-          'name',
-          'split_type',
-          'focus',
-          'workout_name',
-        ]) ??
-        'Upper Body Push';
+    final title =
+        _firstString(
+          [today, workout, root],
+          const [
+            'day_name',
+            'title',
+            'name',
+            'split_type',
+            'focus',
+            'workout_name',
+          ],
+        ) ??
+        '';
 
-    final minutes = _firstNum([
-          today,
-          workout,
-          root,
-        ], const [
-          'duration_minutes',
-          'total_minutes',
-          'minutes',
-          'duration',
-        ]) ??
-        45;
+    final minutes =
+        _firstNum(
+          [today, workout, root],
+          const ['duration_minutes', 'total_minutes', 'minutes', 'duration'],
+        ) ??
+        0;
 
-    final workoutKcal = _firstNum([
-          today,
-          workout,
-          root,
-        ], const [
-          'calories_burned',
-          'burned_calories',
-          'workout_calories',
-          'kcal_burned',
-        ]) ??
-        380;
+    final workoutKcal =
+        _firstNum(
+          [today, workout, root],
+          const [
+            'calories_burned',
+            'burned_calories',
+            'workout_calories',
+            'kcal_burned',
+          ],
+        ) ??
+        0;
 
     final warnings = root['warnings'] is List
         ? (root['warnings'] as List)
-            .map((item) => item.toString())
-            .where((item) => item.trim().isNotEmpty)
-            .toList()
+              .map((item) => item.toString())
+              .where((item) => item.trim().isNotEmpty)
+              .toList()
         : <String>[];
 
     final nutritionMeals = nutrition['meals'] is List
         ? (nutrition['meals'] as List)
-            .whereType<Map>()
-            .map(
-              (meal) => NutritionMeal.fromJson(
-                Map<String, dynamic>.from(meal),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (meal) =>
+                    NutritionMeal.fromJson(Map<String, dynamic>.from(meal)),
+              )
+              .toList()
         : <NutritionMeal>[];
 
     // Keep the old name-only list for existing widgets/tests.
@@ -824,20 +933,19 @@ class FitnessPlan {
 
     final nutritionWarnings = nutrition['warnings'] is List
         ? (nutrition['warnings'] as List)
-            .map((item) => item.toString())
-            .where((item) => item.trim().isNotEmpty)
-            .toList()
+              .map((item) => item.toString())
+              .where((item) => item.trim().isNotEmpty)
+              .toList()
         : <String>[];
 
     final plan = FitnessPlan(
       caloriesTarget: calories.round(),
-      proteinG: macro('protein', 98),
-      carbsG: macro('carbs', 145),
-      fatG: macro('fat', 42),
+      proteinG: macro('protein', 0),
+      carbsG: macro('carbs', 0),
+      fatG: macro('fat', 0),
       bmi: (_firstNum([assessment], const ['bmi']) ?? 0).toDouble(),
-      bmrKcal:
-          (_firstNum([assessment, root], const ['bmr_kcal', 'bmr']) ?? 0)
-              .toDouble(),
+      bmrKcal: (_firstNum([assessment, root], const ['bmr_kcal', 'bmr']) ?? 0)
+          .toDouble(),
       tdeeKcal:
           (_firstNum([assessment, root], const ['tdee_kcal', 'tdee']) ?? 0)
               .toDouble(),
@@ -847,16 +955,20 @@ class FitnessPlan {
       actualFatG: actual('fat'),
       workoutTitle: title,
       splitType: _firstString([workout], const ['split_type']) ?? '',
-      trainingDays: (_firstNum([workout, assessment, root], const [
-            'training_days',
-          ]) ??
-          3)
-          .round(),
-      workoutMinutes: minutes.round(),
-      workoutCalories: workoutKcal.round(),
+      trainingDays:
+          (_firstNum([workout, assessment, root], const ['training_days']) ??
+                  schedule.length)
+              .round(),
+      workoutMinutes: displaySession != null && displaySession.minutes > 0
+          ? displaySession.minutes
+          : minutes.round(),
+      workoutCalories: displaySession != null && displaySession.calories > 0
+          ? displaySession.calories
+          : workoutKcal.round(),
       exercises: parsedExercises,
-      progressionAction:
-          _firstString([progression], const ['action']) ?? '',
+      days: schedule,
+      todayWeekday: todayWeekday,
+      progressionAction: _firstString([progression], const ['action']) ?? '',
       progressionConfidence:
           (_firstNum([progression], const ['confidence']) ?? 0).toDouble(),
       modelType: _firstString([metadata, root], const ['model_type']) ?? '',
@@ -865,10 +977,12 @@ class FitnessPlan {
       nutritionMeals: nutritionMeals,
       nutritionWarnings: nutritionWarnings,
       actualDailyCost:
-          (_firstNum([nutrition], const ['actual_daily_cost']) ?? 0)
-              .toDouble(),
+          (_firstNum([nutrition], const ['actual_daily_cost']) ?? 0).toDouble(),
       budgetFeasible:
-          _firstBool([nutrition], const ['budget_feasible']) ?? true,
+          _firstBool([nutrition], const ['budget_feasible']) ?? false,
+      hasBudgetData:
+          _firstBool([nutrition], const ['budget_feasible']) != null ||
+          _firstNum([nutrition], const ['actual_daily_cost']) != null,
       raw: root,
     );
 
@@ -883,10 +997,156 @@ class FitnessPlan {
     return plan;
   }
 
-  static String get exercisesFallbackTitle => 'Upper Body Push';
+  bool get isRestDay => sessionForWeekday(days, todayWeekday) == null;
 
-  /// The backend returns weekly days; the dashboard/workout page show the
-  /// first (today's) session. Older payloads may carry a flat exercise list.
+  WorkoutDay? get todaySession => sessionForWeekday(days, todayWeekday);
+
+  WorkoutDay? get nextSession => _nextSession(days, todayWeekday);
+
+  static WorkoutDay? sessionForWeekday(List<WorkoutDay> days, int weekday) {
+    for (final day in days) {
+      if (day.weekday == weekday && !day.isRest) return day;
+    }
+    return null;
+  }
+
+  static WorkoutDay? _nextSession(List<WorkoutDay> days, int fromWeekday) {
+    if (days.isEmpty) return null;
+    for (var offset = 0; offset < 7; offset++) {
+      final weekday = ((fromWeekday - 1 + offset) % 7) + 1;
+      final session = sessionForWeekday(days, weekday);
+      if (session != null) return session;
+    }
+    return null;
+  }
+
+  /// Preferred weekdays per weekly session count, Egypt-style week
+  /// (Saturday first, Friday rest when possible). Mon=1 .. Sun=7.
+  static List<int> preferredWeekdays(int sessions) {
+    switch (sessions) {
+      case 1:
+        return const [6];
+      case 2:
+        return const [6, 2];
+      case 3:
+        return const [6, 1, 3];
+      case 4:
+        return const [6, 7, 2, 4];
+      case 5:
+        return const [6, 7, 1, 3, 4];
+      case 6:
+        return const [6, 7, 1, 2, 3, 4];
+      default:
+        return const [6, 7, 1, 2, 3, 4, 5];
+    }
+  }
+
+  static int? _weekdayFromName(String name) {
+    final value = name.toLowerCase();
+    const names = <int, List<String>>{
+      1: ['monday', 'mon ', 'الاتنين', 'الاثنين'],
+      2: ['tuesday', 'tue ', 'التلات', 'الثلاثاء'],
+      3: ['wednesday', 'wed ', 'الأربع', 'الاربعاء', 'الأربعاء'],
+      4: ['thursday', 'thu ', 'الخميس'],
+      5: ['friday', 'fri ', 'الجمعة'],
+      6: ['saturday', 'sat ', 'السبت'],
+      7: ['sunday', 'sun ', 'الأحد', 'الاحد'],
+    };
+    for (final entry in names.entries) {
+      if (entry.value.any(value.contains)) return entry.key;
+    }
+    return null;
+  }
+
+  /// Places backend sessions on real weekdays. A weekday named by the
+  /// backend wins; otherwise sessions are spread over the week instead of
+  /// always showing "day 1" as today.
+  static List<WorkoutDay> buildSchedule(List<dynamic> rawDays) {
+    final sessions =
+        <
+          ({
+            String name,
+            List<ExerciseItem> exercises,
+            int minutes,
+            int calories,
+            int? weekday,
+          })
+        >[];
+    for (final raw in rawDays) {
+      if (raw is! Map) continue;
+      final map = Map<String, dynamic>.from(raw);
+      final exercises = parseExercises(map['exercises']);
+      if (exercises.isEmpty) continue;
+      final name =
+          _firstString(
+            [map],
+            const ['day_name', 'title', 'name', 'focus', 'split_type'],
+          ) ??
+          'Session ${sessions.length + 1}';
+      sessions.add((
+        name: name,
+        exercises: exercises,
+        minutes:
+            (_firstNum(
+                      [map],
+                      const [
+                        'duration_minutes',
+                        'total_minutes',
+                        'minutes',
+                        'duration',
+                      ],
+                    ) ??
+                    0)
+                .round(),
+        calories:
+            (_firstNum(
+                      [map],
+                      const [
+                        'calories_burned',
+                        'burned_calories',
+                        'workout_calories',
+                        'kcal_burned',
+                      ],
+                    ) ??
+                    0)
+                .round(),
+        weekday: _weekdayFromName(name),
+      ));
+    }
+    if (sessions.isEmpty) return const [];
+
+    final preferred = preferredWeekdays(sessions.length);
+    final used = <int>{};
+    final result = <WorkoutDay>[];
+    for (var i = 0; i < sessions.length; i++) {
+      final session = sessions[i];
+      var weekday = session.weekday;
+      if (weekday == null || used.contains(weekday)) {
+        weekday = preferred.firstWhere(
+          (day) => !used.contains(day),
+          orElse: () => ((i) % 7) + 1,
+        );
+      }
+      used.add(weekday);
+      result.add(
+        WorkoutDay(
+          name: session.name,
+          weekday: weekday,
+          exercises: session.exercises,
+          minutes: session.minutes,
+          calories: session.calories,
+        ),
+      );
+    }
+    const weekOrder = [6, 7, 1, 2, 3, 4, 5];
+    result.sort(
+      (a, b) =>
+          weekOrder.indexOf(a.weekday).compareTo(weekOrder.indexOf(b.weekday)),
+    );
+    return result;
+  }
+
+  /// Older payloads may carry a flat exercise list instead of days.
   static List<ExerciseItem> _todayExercises({
     required Map<String, dynamic> root,
     required Map<String, dynamic> workout,
@@ -898,10 +1158,8 @@ class FitnessPlan {
       root['exercises'],
       root['workout_exercises'],
       root['recommended_exercises'],
-      if (root['workout'] is Map)
-        (root['workout'] as Map)['exercises'],
-      if (root['plan'] is Map)
-        (root['plan'] as Map)['exercises'],
+      if (root['workout'] is Map) (root['workout'] as Map)['exercises'],
+      if (root['plan'] is Map) (root['plan'] as Map)['exercises'],
     ];
 
     for (final source in candidates) {
@@ -935,46 +1193,76 @@ class FitnessPlan {
     final result = <ExerciseItem>[];
 
     for (final item in value) {
-      if (item is Map && item['exercises'] is List) {
-        result.addAll(parseExercises(item['exercises']));
-        continue;
-      }
+      // Day maps are handled by buildSchedule; flattening them here would
+      // mix exercises from different weekdays into one list.
+      if (item is Map && item['exercises'] is List) continue;
       result.add(ExerciseItem.fromJson(item));
     }
 
     return result;
   }
 
-  static List<ExerciseItem> get defaultExercises => const [
-        ExerciseItem(
-          name: 'Incline Dumbbell Press',
-          arabicName: 'بريس دمبل مائل',
-          sets: '3 sets × 10 reps',
-          arabicSets: '٣ مجموعات × ١٠ تكرارات',
-          cvExercise: 'PUSH_UP',
-        ),
-        ExerciseItem(
-          name: 'Dumbbell Goblet Squat',
-          arabicName: 'جوبلت سكوات دمبل',
-          sets: '3 sets × 12 reps',
-          arabicSets: '٣ مجموعات × ١٢ تكرار',
-          cvExercise: 'SQUAT',
-        ),
-        ExerciseItem(
-          name: 'Dumbbell Reverse Lunge',
-          arabicName: 'لنج خلفي دمبل',
-          sets: '3 sets × 10 reps',
-          arabicSets: '٣ مجموعات × ١٠ تكرار',
-          cvExercise: 'LUNGE',
-        ),
-        ExerciseItem(
-          name: 'Dumbbell Shoulder Press',
-          arabicName: 'ضغط كتف بالدمبل',
-          sets: '3 sets × 12 reps',
-          arabicSets: '٣ مجموعات × ١٢ تكرار',
-          cvExercise: 'SHOULDER_PRESS',
-        ),
-      ];
+  /// Verified bundled fallback: exactly the 16 CV exercises with their
+  /// tutorial videos, used when the backend catalogue is unreachable.
+  static List<ExerciseItem> get bundledCatalog => [
+    for (final key in ExerciseItem.supportedCvKeys)
+      ExerciseItem(
+        name: _prettyCatalogName(key),
+        arabicName: ExerciseItem.bundledArabicName(key) ?? key,
+        sets: 'Form practice',
+        arabicSets: 'تدريب على الأداء',
+        cvExercise: key,
+        videoUrl: ExerciseItem.coreVideoUrls[key] ?? '',
+      ),
+  ];
+
+  static String _prettyCatalogName(String key) => key
+      .toLowerCase()
+      .split('_')
+      .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+      .join(' ');
+
+  /// Backwards-compatible name; now the full 16-exercise catalogue.
+  static List<ExerciseItem> get defaultExercises => bundledCatalog;
+
+  /// Merges a backend catalogue with the bundled one so Home always shows
+  /// all 16 exercises; backend names/videos win where present.
+  static List<ExerciseItem> mergeWithBundledCatalog(
+    List<ExerciseItem> backend,
+  ) {
+    final byKey = <String, ExerciseItem>{};
+    for (final item in backend) {
+      final key =
+          ExerciseItem.normaliseCvKey(item.cvExercise) ??
+          ExerciseItem.inferCvKey(item.name);
+      if (key != null) byKey[key] = item;
+    }
+    return [
+      for (final bundled in bundledCatalog)
+        if (byKey.containsKey(bundled.cvExercise))
+          ExerciseItem(
+            name: byKey[bundled.cvExercise]!.name,
+            arabicName:
+                byKey[bundled.cvExercise]!.arabicName.isNotEmpty &&
+                    byKey[bundled.cvExercise]!.arabicName !=
+                        byKey[bundled.cvExercise]!.name
+                ? byKey[bundled.cvExercise]!.arabicName
+                : bundled.arabicName,
+            sets: byKey[bundled.cvExercise]!.sets.isEmpty
+                ? bundled.sets
+                : byKey[bundled.cvExercise]!.sets,
+            arabicSets: byKey[bundled.cvExercise]!.arabicSets.isEmpty
+                ? bundled.arabicSets
+                : byKey[bundled.cvExercise]!.arabicSets,
+            cvExercise: bundled.cvExercise,
+            videoUrl: byKey[bundled.cvExercise]!.videoUrl.isNotEmpty
+                ? byKey[bundled.cvExercise]!.videoUrl
+                : bundled.videoUrl,
+          )
+        else
+          bundled,
+    ];
+  }
 
   // ==========================================================
   // Helpers
@@ -987,7 +1275,8 @@ class FitnessPlan {
       final data = current['data'];
       final plan = current['plan'];
 
-      if (data is Map && (current['success'] == true || !_looksLikePlan(current))) {
+      if (data is Map &&
+          (current['success'] == true || !_looksLikePlan(current))) {
         current = Map<String, dynamic>.from(data);
         continue;
       }

@@ -1,11 +1,11 @@
 {
-    "name": "fit_pro",
-    "short_name": "fit_pro",
+    "name": "Forma AI",
+    "short_name": "Forma AI",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "AI-powered fitness application",
+    "background_color": "#060B09",
+    "theme_color": "#060B09",
+    "description": "AI fitness coach with Home camera tracking and Gym weekly plans",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

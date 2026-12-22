@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../services/api_service.dart';
+import 'post_workout_report_page.dart';
 
 /// Picks the requested lens when the device has one.
 ///
@@ -41,8 +42,116 @@ CameraDescription? pickCameraDescription(
   );
 }
 
+/// Raw frame data copied out of the camera plugin so it can cross to a
+/// background isolate for conversion/rotation/resize/JPEG encoding.
+class _FramePayload {
+  final int width;
+  final int height;
+  final int formatIndex;
+  final List<Uint8List> planes;
+  final List<int> bytesPerRow;
+  final List<int> bytesPerPixel;
+  final int rotation;
+  final bool mirror;
+
+  const _FramePayload({
+    required this.width,
+    required this.height,
+    required this.formatIndex,
+    required this.planes,
+    required this.bytesPerRow,
+    required this.bytesPerPixel,
+    required this.rotation,
+    required this.mirror,
+  });
+}
+
+/// Runs in a background isolate (see [compute] call in the page).
+///
+/// The frame is sampled down while converting (target ~480px wide after
+/// rotation) and JPEG-compressed at quality 58, so a 720p preview never
+/// ships 720p frames to a free-tier backend.
+Uint8List? encodeCvFrame(_FramePayload payload) {
+  const targetWidth = 480;
+  img.Image? decoded;
+
+  if (payload.formatIndex == ImageFormatGroup.jpeg.index) {
+    decoded = img.decodeImage(payload.planes.first);
+    if (decoded == null) return null;
+  } else {
+    final width = payload.width;
+    final height = payload.height;
+    if (width <= 0 || height <= 0) return null;
+
+    // Sample step so the rotated frame lands near targetWidth.
+    final rotatedWidth = (payload.rotation == 90 || payload.rotation == 270)
+        ? height
+        : width;
+    final step = (rotatedWidth / targetWidth).ceil().clamp(1, 4).toInt();
+    final outWidth = (width / step).ceil();
+    final outHeight = (height / step).ceil();
+    final rgb = Uint8List(outWidth * outHeight * 3);
+    var out = 0;
+
+    if (payload.formatIndex == ImageFormatGroup.bgra8888.index) {
+      final bytes = payload.planes.first;
+      final pixelStride = payload.bytesPerPixel.first;
+      final rowStride = payload.bytesPerRow.first;
+      for (var y = 0; y < height; y += step) {
+        var index = y * rowStride;
+        for (var x = 0; x < width; x += step) {
+          rgb[out++] = bytes[index + 2];
+          rgb[out++] = bytes[index + 1];
+          rgb[out++] = bytes[index];
+          index += pixelStride * step;
+        }
+      }
+    } else {
+      if (payload.planes.length < 3) return null;
+      final yBytes = payload.planes[0];
+      final uBytes = payload.planes[1];
+      final vBytes = payload.planes[2];
+      final yPixelStride = payload.bytesPerPixel[0];
+      final uvPixelStride = payload.bytesPerPixel[1];
+      for (var y = 0; y < height; y += step) {
+        final yRow = y * payload.bytesPerRow[0];
+        final uvRow = (y >> 1) * payload.bytesPerRow[1];
+        for (var x = 0; x < width; x += step) {
+          final yValue = yBytes[yRow + x * yPixelStride];
+          final uvIndex = uvRow + (x >> 1) * uvPixelStride;
+          final uValue = uBytes[uvIndex] - 128;
+          final vValue = vBytes[uvIndex] - 128;
+          rgb[out++] = (yValue + 1.402 * vValue).round().clamp(0, 255);
+          rgb[out++] = (yValue - 0.344136 * uValue - 0.714136 * vValue)
+              .round()
+              .clamp(0, 255);
+          rgb[out++] = (yValue + 1.772 * uValue).round().clamp(0, 255);
+        }
+      }
+    }
+
+    decoded = img.Image.fromBytes(
+      width: outWidth,
+      height: outHeight,
+      bytes: rgb.buffer,
+      numChannels: 3,
+      order: img.ChannelOrder.rgb,
+    );
+  }
+
+  var prepared = decoded;
+  if (payload.rotation != 0) {
+    prepared = img.copyRotate(prepared, angle: payload.rotation.toDouble());
+  }
+  if (payload.mirror) prepared = img.flipHorizontal(prepared);
+  if (prepared.width > targetWidth) {
+    prepared = img.copyResize(prepared, width: targetWidth);
+  }
+  return Uint8List.fromList(img.encodeJpg(prepared, quality: 58));
+}
+
 /// ============================================================
-/// FIT PRO - Live AI Camera
+/// FORMA AI - Live AI Camera
 /// ============================================================
 /// Streams mobile-camera frames to the backend WebSocket and renders the
 /// real MediaPipe landmarks coming back from the server.
@@ -69,7 +178,7 @@ class LiveWorkoutPage extends StatefulWidget {
 }
 
 class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
-  static const Color neonGreen = Color(0xFF72FF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   CameraController? _camera;
   CameraDescription? _cameraDescription;
@@ -82,6 +191,16 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   bool _initializing = true;
   bool _socketConnected = false;
   bool _processingFrame = false;
+
+  /// Backpressure: at most one frame awaits a backend result. New camera
+  /// frames are dropped (never queued) while one is in flight.
+  bool _awaitingResult = false;
+  Timer? _resultTimeout;
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
+  bool _disposed = false;
+  bool _personDetected = false;
+  bool _hasResult = false;
 
   String? _error;
   String? _info;
@@ -110,6 +229,12 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   int _frameWidth = 0;
   int _frameHeight = 0;
 
+  /// Post-set report data collected from real backend results only.
+  final DateTime _sessionStartedAt = DateTime.now();
+  final Set<String> _mistakesSeen = <String>{};
+  double _formScoreSum = 0;
+  int _formScoreSamples = 0;
+
   DateTime _lastFrameSent = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastSpokenAt = DateTime.fromMillisecondsSinceEpoch(0);
   String _lastSpokenKey = '';
@@ -136,14 +261,11 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
 
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         await _tts.setSharedInstance(true);
-        await _tts.setIosAudioCategory(
-          IosTextToSpeechAudioCategory.playback,
-          [
-            IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-            IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-            IosTextToSpeechAudioCategoryOptions.mixWithOthers,
-          ],
-        );
+        await _tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, [
+          IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+          IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+          IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+        ]);
       }
 
       final targetLang = widget.isArabic ? 'ar-EG' : 'en-US';
@@ -282,14 +404,12 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
         actualDirection = selected.lensDirection;
         _info = requested == CameraLensDirection.front
             ? (widget.isArabic
-                ? 'الكاميرا الأمامية غير متاحة على الجهاز، تم استخدام الخلفية.'
-                : 'Front camera is not available; using the back camera.')
+                  ? 'الكاميرا الأمامية غير متاحة على الجهاز، تم استخدام الخلفية.'
+                  : 'Front camera is not available; using the back camera.')
             : (widget.isArabic
-                ? 'الكاميرا الخلفية غير متاحة على الجهاز، تم استخدام الأمامية.'
-                : 'Back camera is not available; using the front camera.');
-        await ApiService.saveCvCameraDirection(
-          _directionText(actualDirection),
-        );
+                  ? 'الكاميرا الخلفية غير متاحة على الجهاز، تم استخدام الأمامية.'
+                  : 'Back camera is not available; using the front camera.');
+        await ApiService.saveCvCameraDirection(_directionText(actualDirection));
       }
 
       // This is the only place that requests camera access. The OS stores the
@@ -336,15 +456,17 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     } on CameraException catch (error) {
       if (!mounted) return;
 
-      final denied = error.code == 'CameraAccessDenied' ||
+      final denied =
+          error.code == 'CameraAccessDenied' ||
           error.code == 'CameraAccessDeniedWithoutPrompt' ||
           error.code == 'CameraAccessRestricted';
 
       setState(() {
         _initializing = false;
         _error = denied
-            ? 'Camera permission was denied. Allow camera access once from '
-            'the system settings and tap Retry.'
+            ? (widget.isArabic
+                  ? 'تم رفض صلاحية الكاميرا. فعّلها من إعدادات النظام > التطبيقات > Forma AI > الصلاحيات، وبعدين اضغط إعادة المحاولة.'
+                  : 'Camera permission was denied. Enable it in system Settings > Apps > Forma AI > Permissions, then tap Retry.')
             : (error.description ?? error.code);
       });
     } catch (error) {
@@ -373,7 +495,10 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   // Backend WebSocket
   // ==========================================================
 
-  void _connectSocket() {
+  void _connectSocket({bool manual = false}) {
+    if (_disposed) return;
+    if (manual) _reconnectAttempts = 0;
+    _reconnectTimer?.cancel();
     _closeSocket();
 
     final url = ApiService.liveSocketUrlFor(
@@ -381,55 +506,56 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
       lang: widget.isArabic ? 'ar' : 'en',
       userId: _userId,
     );
-
-    debugPrint('[CV] connecting to $url');
+    debugPrint('[CV] connecting (attempt ${_reconnectAttempts + 1})');
 
     try {
       final channel = WebSocketChannel.connect(Uri.parse(url));
       _channel = channel;
-
       _socketSubscription = channel.stream.listen(
         _onSocketMessage,
-        onError: (_) {
-          if (!mounted) return;
-          setState(() {
-            _socketConnected = false;
-          });
-        },
-        onDone: () {
-          if (!mounted) return;
-          setState(() {
-            _socketConnected = false;
-          });
-        },
+        onError: (_) => _handleSocketDrop(),
+        onDone: _handleSocketDrop,
       );
-
-      channel.ready.then((_) {
-        debugPrint('[CV] WebSocket connected');
-        if (!mounted) return;
-        setState(() {
-          _socketConnected = true;
-        });
-        unawaited(
-          _speak(
-            widget.isArabic
-                ? 'يلا نبدأ تمرين ${widget.exerciseName}، قف أمام الكاميرا'
-                : 'Starting ${widget.exerciseName}. Position yourself in frame.',
-            key: 'welcome',
-            force: true,
-          ),
-        );
-      }).catchError((_) {
-        if (!mounted) return;
-        setState(() {
-          _socketConnected = false;
-        });
-      });
+      channel.ready
+          .then((_) {
+            if (!mounted || _disposed) return;
+            final firstConnect = _reconnectAttempts == 0;
+            _reconnectAttempts = 0;
+            setState(() => _socketConnected = true);
+            if (firstConnect) {
+              unawaited(
+                _speak(
+                  widget.isArabic
+                      ? 'يلا نبدأ تمرين ${widget.exerciseName}، قف أمام الكاميرا'
+                      : 'Starting ${widget.exerciseName}. Position yourself in frame.',
+                  key: 'welcome',
+                  force: true,
+                ),
+              );
+            }
+          })
+          .catchError((_) => _handleSocketDrop());
     } catch (_) {
-      setState(() {
-        _socketConnected = false;
-      });
+      _handleSocketDrop();
     }
+  }
+
+  /// Exponential-backoff reconnect (1s, 2s, 4s, 8s, then every 8s) so a
+  /// dropped tunnel/backend recovers without restarting the session.
+  void _handleSocketDrop() {
+    if (_disposed || !mounted) return;
+    _awaitingResult = false;
+    _resultTimeout?.cancel();
+    if (_socketConnected) setState(() => _socketConnected = false);
+    _reconnectAttempts++;
+    final delaySeconds = _reconnectAttempts >= 4
+        ? 8
+        : (1 << (_reconnectAttempts - 1));
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      if (!_disposed && mounted && !_socketConnected) _connectSocket();
+    });
+    if (mounted) setState(() {});
   }
 
   void _closeSocket() {
@@ -437,9 +563,13 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     _socketSubscription = null;
     _channel?.sink.close();
     _channel = null;
+    _awaitingResult = false;
+    _resultTimeout?.cancel();
   }
 
   void _onSocketMessage(dynamic message) {
+    _awaitingResult = false;
+    _resultTimeout?.cancel();
     if (!mounted) return;
 
     dynamic decoded;
@@ -467,19 +597,21 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
 
     // Keep the latest real result so the workout page can show it afterwards.
     final newReps = (decoded['reps'] as num?)?.toInt();
-    final newHoldSec = (decoded['hold_seconds'] as num?)?.toDouble() ?? _holdSeconds;
+    final newHoldSec =
+        (decoded['hold_seconds'] as num?)?.toDouble() ?? _holdSeconds;
     final isHolding = decoded['is_holding'] == true;
-    final isNewRep = decoded['new_rep'] == true || (newReps != null && newReps > _reps);
+    final isNewRep =
+        decoded['new_rep'] == true || (newReps != null && newReps > _reps);
     final hasMistake = decoded['has_mistake'] == true;
     final tipKey = decoded['tip_key']?.toString() ?? '';
     final faultyJoint = decoded['faulty_joint']?.toString() ?? '';
     final localizedTip = widget.isArabic
         ? (decoded['coaching_tip_ar']?.toString().trim().isNotEmpty == true
-            ? decoded['coaching_tip_ar'].toString()
-            : (decoded['coaching_tip']?.toString() ?? ''))
+              ? decoded['coaching_tip_ar'].toString()
+              : (decoded['coaching_tip']?.toString() ?? ''))
         : (decoded['coaching_tip_en']?.toString().trim().isNotEmpty == true
-            ? decoded['coaching_tip_en'].toString()
-            : (decoded['coaching_tip']?.toString() ?? ''));
+              ? decoded['coaching_tip_en'].toString()
+              : (decoded['coaching_tip']?.toString() ?? ''));
     final audioCue = decoded['audio_cue']?.toString().trim() ?? '';
 
     if (newReps != null && newReps > _reps) {
@@ -490,7 +622,8 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
           'exercise': widget.exerciseKey,
           'reps': newReps,
           'hold_seconds': newHoldSec,
-          'form_score': decoded['average_form_score'] ?? decoded['form_score'] ?? 0,
+          'form_score':
+              decoded['average_form_score'] ?? decoded['form_score'] ?? 0,
           'progress': decoded['progress'] ?? 0,
           'saved_at': DateTime.now().toIso8601String(),
         }),
@@ -501,14 +634,15 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
           'exercise': widget.exerciseKey,
           'reps': newReps,
           'hold_seconds': newHoldSec,
-          'form_score': decoded['average_form_score'] ?? decoded['form_score'] ?? 0,
+          'form_score':
+              decoded['average_form_score'] ?? decoded['form_score'] ?? 0,
           'progress': decoded['progress'] ?? 0,
           'saved_at': DateTime.now().toIso8601String(),
         }),
       );
     }
 
-    if (hasMistake) {
+    if (hasMistake && !_hasMistake) {
       HapticFeedback.lightImpact();
     }
 
@@ -516,10 +650,13 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     // 1. Mistake / orientation warning (with anti-spam cooldown)
     // 2. Rep completion announcement
     // 3. Hold exercise milestone every 10 seconds
-    if (audioCue.isNotEmpty && (hasMistake || decoded['orientation_mismatch'] == true)) {
+    if (audioCue.isNotEmpty &&
+        (hasMistake || decoded['orientation_mismatch'] == true)) {
       unawaited(_speak(audioCue, key: tipKey.isNotEmpty ? tipKey : audioCue));
     } else if (localizedTip.isNotEmpty && hasMistake) {
-      unawaited(_speak(localizedTip, key: tipKey.isNotEmpty ? tipKey : localizedTip));
+      unawaited(
+        _speak(localizedTip, key: tipKey.isNotEmpty ? tipKey : localizedTip),
+      );
     } else if (isNewRep && newReps != null && newReps > 0) {
       final repSpeech = widget.isArabic
           ? (newReps % 5 == 0 ? 'عدة $newReps، ممتاز!' : 'عدة $newReps')
@@ -538,52 +675,67 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
       unawaited(_speak(audioCue, key: tipKey.isNotEmpty ? tipKey : audioCue));
     }
 
+    final scoreValue =
+        (decoded['average_form_score'] as num?)?.toDouble() ??
+        (decoded['form_score'] as num?)?.toDouble();
+    if (scoreValue != null && scoreValue > 0) {
+      _formScoreSum += scoreValue > 1 ? scoreValue : scoreValue * 100;
+      _formScoreSamples++;
+    }
+    if (hasMistake) {
+      final mistakeText = localizedTip.isNotEmpty
+          ? localizedTip
+          : (faultyJoint.isNotEmpty
+                ? faultyJoint
+                : (widget.isArabic ? 'خطأ في الأداء' : 'Form mistake'));
+      _mistakesSeen.add(mistakeText);
+    }
+
     final landmarks = decoded['landmarks'];
     final connections = decoded['connections'];
 
     setState(() {
+      _hasResult = true;
+      _personDetected =
+          decoded['person_detected'] == true ||
+          (landmarks is List && landmarks.isNotEmpty);
       _reps = newReps ?? _reps;
       _holdSeconds = newHoldSec;
       _isHolding = isHolding;
-      _formScore =
-          (decoded['form_score'] as num?)?.toDouble() ?? _formScore;
-      _progress =
-          (decoded['progress'] as num?)?.toDouble() ?? _progress;
+      _formScore = (decoded['form_score'] as num?)?.toDouble() ?? _formScore;
+      _progress = (decoded['progress'] as num?)?.toDouble() ?? _progress;
       _phase = decoded['phase']?.toString() ?? _phase;
-      _orientation =
-          decoded['orientation']?.toString() ?? _orientation;
+      _orientation = decoded['orientation']?.toString() ?? _orientation;
       _coachingTip = localizedTip;
       _faultyJoint = faultyJoint;
       _hasMistake = hasMistake;
-      _frameWidth =
-          (decoded['frame_width'] as num?)?.toInt() ?? _frameWidth;
-      _frameHeight =
-          (decoded['frame_height'] as num?)?.toInt() ?? _frameHeight;
+      _frameWidth = (decoded['frame_width'] as num?)?.toInt() ?? _frameWidth;
+      _frameHeight = (decoded['frame_height'] as num?)?.toInt() ?? _frameHeight;
 
       _tips = decoded['tips'] is List
           ? (decoded['tips'] as List)
-              .map((item) => item.toString())
-              .toList(growable: false)
+                .map((item) => item.toString())
+                .toList(growable: false)
           : <String>[];
 
       _landmarks = landmarks is List
           ? landmarks
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList(growable: false)
+                .whereType<Map>()
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList(growable: false)
           : <Map<String, dynamic>>[];
 
       _connections = connections is List
           ? connections
-              .whereType<List>()
-              .map(
-                (pair) => pair
-                    .whereType<num>()
-                    .map((value) => value.toInt())
-                    .toList(growable: false),
-              )
-              .where((pair) => pair.length == 2)
-              .toList(growable: false)
+                .whereType<List>()
+                .map(
+                  (pair) => pair
+                      .whereType<num>()
+                      .map((value) => value.toInt())
+                      .toList(growable: false),
+                )
+                .where((pair) => pair.length == 2)
+                .toList(growable: false)
           : <List<int>>[];
     });
   }
@@ -593,27 +745,50 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   // ==========================================================
 
   void _onCameraFrame(CameraImage image) {
-    if (!_socketConnected || _processingFrame) return;
+    if (!_socketConnected || _processingFrame || _awaitingResult) return;
 
     final now = DateTime.now();
-    if (now.difference(_lastFrameSent) <
-        const Duration(milliseconds: 220)) {
+    // ~6-7 fps ceiling; the single-in-flight rule usually binds first.
+    if (now.difference(_lastFrameSent) < const Duration(milliseconds: 150)) {
       return;
     }
-    _lastFrameSent = now;
-
     _processingFrame = true;
+    unawaited(_encodeAndSend(image));
+  }
 
+  Future<void> _encodeAndSend(CameraImage image) async {
     try {
-      final bytes = _encodeFrame(image);
-      if (bytes == null) return;
+      final transform = cvFrameTransform(_cameraDescription);
+      final payload = _FramePayload(
+        width: image.width,
+        height: image.height,
+        formatIndex: image.format.group.index,
+        planes: [for (final plane in image.planes) plane.bytes],
+        bytesPerRow: [for (final plane in image.planes) plane.bytesPerRow],
+        bytesPerPixel: [
+          for (final plane in image.planes) plane.bytesPerPixel ?? 1,
+        ],
+        rotation: transform.rotation,
+        mirror: transform.mirror,
+      );
+      // Conversion/rotation/resize/JPEG run off the UI isolate on native;
+      // on web compute() falls back gracefully and frames are pre-shrunk.
+      final bytes = await compute(encodeCvFrame, payload);
+      if (bytes == null || _disposed || !_socketConnected) return;
 
-      _channel?.sink.add(base64Encode(bytes));
+      _lastFrameSent = DateTime.now();
+      _awaitingResult = true;
+      // Drop-stale guard: if the backend never answers, free the slot.
+      _resultTimeout?.cancel();
+      _resultTimeout = Timer(const Duration(milliseconds: 1500), () {
+        _awaitingResult = false;
+      });
+      // Binary JPEG (backend accepts raw bytes): no base64 +33% overhead.
+      _channel?.sink.add(bytes);
       _framesSent++;
       if (_framesSent == 1 || _framesSent % 20 == 0) {
         debugPrint(
-          '[CV] sent frame #$_framesSent '
-          '(${bytes.length} JPEG bytes) to ${widget.exerciseKey.toUpperCase()}',
+          '[CV] sent frame #$_framesSent (${bytes.length} JPEG bytes)',
         );
       }
     } catch (_) {
@@ -623,113 +798,34 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     }
   }
 
-  Uint8List? _encodeFrame(CameraImage image) {
-    // Some devices already hand us JPEG frames. They still need the same
-    // rotation/mirror treatment as YUV frames.
-    if (image.format.group == ImageFormatGroup.jpeg) {
-      final decoded = img.decodeImage(image.planes.first.bytes);
-      if (decoded == null) return null;
-      return _prepareFrameForServer(decoded);
-    }
-
-    final width = image.width;
-    final height = image.height;
-
-    if (width <= 0 || height <= 0) return null;
-
-    final rgb = Uint8List(width * height * 3);
-
-    if (image.format.group == ImageFormatGroup.bgra8888) {
-      final plane = image.planes.first;
-      final bytes = plane.bytes;
-      final pixelStride = plane.bytesPerPixel ?? 4;
-      final rowStride = plane.bytesPerRow;
-
-      var out = 0;
-      for (var y = 0; y < height; y++) {
-        var index = y * rowStride;
-        for (var x = 0; x < width; x++) {
-          rgb[out++] = bytes[index + 2];
-          rgb[out++] = bytes[index + 1];
-          rgb[out++] = bytes[index];
-          index += pixelStride;
-        }
-      }
-    } else {
-      // Android YUV420.
-      if (image.planes.length < 3) return null;
-
-      final yPlane = image.planes[0];
-      final uPlane = image.planes[1];
-      final vPlane = image.planes[2];
-
-      final yBytes = yPlane.bytes;
-      final uBytes = uPlane.bytes;
-      final vBytes = vPlane.bytes;
-
-      final yPixelStride = yPlane.bytesPerPixel ?? 1;
-      final uvPixelStride = uPlane.bytesPerPixel ?? 1;
-
-      var out = 0;
-      for (var y = 0; y < height; y++) {
-        final yRow = y * yPlane.bytesPerRow;
-        final uvRow = (y >> 1) * uPlane.bytesPerRow;
-
-        for (var x = 0; x < width; x++) {
-          final yValue = yBytes[yRow + x * yPixelStride];
-          final uvIndex = uvRow + (x >> 1) * uvPixelStride;
-          final uValue = uBytes[uvIndex] - 128;
-          final vValue = vBytes[uvIndex] - 128;
-
-          final r = (yValue + 1.402 * vValue).round().clamp(0, 255);
-          final g = (yValue - 0.344136 * uValue - 0.714136 * vValue)
-              .round()
-              .clamp(0, 255);
-          final b = (yValue + 1.772 * uValue).round().clamp(0, 255);
-
-          rgb[out++] = r;
-          rgb[out++] = g;
-          rgb[out++] = b;
-        }
-      }
-    }
-
-    final decoded = img.Image.fromBytes(
-      width: width,
-      height: height,
-      bytes: rgb.buffer,
-      numChannels: 3,
-      order: img.ChannelOrder.rgb,
-    );
-
-    return _prepareFrameForServer(decoded);
-  }
-
-  /// Rotates the frame to portrait and mirrors the selfie view before JPEG
-  /// encoding, so landmarks returned by the backend land on the visible body.
-  Uint8List _prepareFrameForServer(img.Image source) {
-    final transform = cvFrameTransform(_cameraDescription);
-
-    var prepared = source;
-    if (transform.rotation != 0) {
-      prepared = img.copyRotate(
-        prepared,
-        angle: transform.rotation.toDouble(),
-      );
-    }
-    if (transform.mirror) {
-      prepared = img.flipHorizontal(prepared);
-    }
-
-    return Uint8List.fromList(img.encodeJpg(prepared, quality: 62));
-  }
-
   // ==========================================================
   // Lifecycle
   // ==========================================================
 
+  void _finishSession() {
+    final minutes = DateTime.now().difference(_sessionStartedAt).inMinutes;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PostWorkoutReportPage(
+          mode: 'home',
+          exerciseName: widget.exerciseName,
+          reps: _reps,
+          holdSeconds: _holdSeconds,
+          formScore: _formScoreSamples > 0
+              ? _formScoreSum / _formScoreSamples
+              : _formScore,
+          mistakes: _mistakesSeen.toList(growable: false),
+          durationMinutes: minutes,
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    _reconnectTimer?.cancel();
+    _resultTimeout?.cancel();
     unawaited(_tts.stop());
     _closeSocket();
     unawaited(_disposeCamera());
@@ -769,9 +865,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     if (camera != null && camera.value.isInitialized) {
       layer = CameraPreview(camera);
     } else if (_initializing) {
-      layer = const Center(
-        child: CircularProgressIndicator(color: neonGreen),
-      );
+      layer = const Center(child: CircularProgressIndicator(color: neonGreen));
     } else {
       layer = Center(
         child: Padding(
@@ -798,7 +892,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
               FilledButton.icon(
                 onPressed: _start,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                label: Text(widget.isArabic ? 'إعادة المحاولة' : 'Retry'),
                 style: FilledButton.styleFrom(
                   backgroundColor: neonGreen,
                   foregroundColor: Colors.black,
@@ -882,10 +976,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
           ),
           const Spacer(),
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 9,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(14),
@@ -906,6 +997,8 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                 Text(
                   _socketConnected
                       ? (isArabic ? 'تحليل AI يعمل' : 'AI TRACKING')
+                      : _reconnectAttempts > 0
+                      ? (isArabic ? 'بيعيد الاتصال…' : 'RECONNECTING…')
                       : (isArabic ? 'غير متصل' : 'OFFLINE'),
                   style: TextStyle(
                     color: _socketConnected ? neonGreen : Colors.orange,
@@ -966,7 +1059,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
           ),
           const Spacer(),
           _StatCard(
-            value: _formScore.toStringAsFixed(0),
+            value: _hasResult ? _formScore.toStringAsFixed(0) : '--',
             label: isArabic ? 'جودة الأداء' : 'FORM',
             color: neonGreen,
           ),
@@ -1015,11 +1108,20 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                     Expanded(
                       child: Text(
                         tip ??
-                            (isArabic
-                                ? 'قف أمام الكاميرا لبدء التحليل'
-                                : 'Stand in front of the camera to begin'),
-                        textDirection:
-                            isArabic ? TextDirection.rtl : TextDirection.ltr,
+                            (!_socketConnected
+                                ? (isArabic
+                                      ? 'الاتصال بالسيرفر انقطع — بنحاول نرجع تلقائيًا.'
+                                      : 'Server connection dropped — reconnecting automatically.')
+                                : _hasResult && !_personDetected
+                                ? (isArabic
+                                      ? 'مش شايفك — ابعد شوية وخلي جسمك كله في الكادر.'
+                                      : 'No person detected — step back so your whole body is in frame.')
+                                : (isArabic
+                                      ? 'قف أمام الكاميرا لبدء التحليل'
+                                      : 'Stand in front of the camera to begin')),
+                        textDirection: isArabic
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
                         style: TextStyle(
                           color: tip == null
                               ? Colors.white70
@@ -1051,30 +1153,50 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: LinearProgressIndicator(
-                    value: (_progress / 100).clamp(0.0, 1.0),
+                    value: (_progress > 1 ? _progress / 100 : _progress).clamp(
+                      0.0,
+                      1.0,
+                    ),
                     minHeight: 6,
                     backgroundColor: Colors.white12,
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(neonGreen),
+                    valueColor: const AlwaysStoppedAnimation<Color>(neonGreen),
                   ),
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Text(
-                      '${_directionText(_direction)}  •  '
-                      '${_phase.isEmpty ? 'ready' : _phase}  •  $_orientation  '
-                      '•  sent $_framesSent  •  results $_messagesReceived',
-                      style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        '${_directionText(_direction)}  •  '
+                        '${_phase.isEmpty ? 'ready' : _phase}  •  $_orientation  '
+                        '•  sent $_framesSent  •  results $_messagesReceived',
+                        style: const TextStyle(
+                          color: Colors.white38,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: _finishSession,
+                      icon: const Icon(
+                        Icons.assignment_turned_in_outlined,
+                        size: 16,
+                      ),
+                      label: Text(
+                        isArabic ? 'إنهاء والتقرير' : 'Finish & report',
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: neonGreen,
+                        foregroundColor: Colors.black,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
                     if (!_socketConnected)
                       TextButton(
-                        onPressed: _connectSocket,
+                        onPressed: () => _connectSocket(manual: true),
                         child: const Text(
                           'Reconnect',
                           style: TextStyle(
@@ -1145,7 +1267,7 @@ class _CameraChoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = Color(0xFF72FF00);
+    final activeColor = Color(0xFF86FF3C);
 
     return Semantics(
       button: true,
@@ -1156,10 +1278,7 @@ class _CameraChoiceButton extends StatelessWidget {
         onTap: enabled ? onTap : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(
-            horizontal: 9,
-            vertical: 7,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
           decoration: BoxDecoration(
             color: selected ? activeColor : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
@@ -1204,16 +1323,11 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 88,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 12,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: color.withValues(alpha: 0.45),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Column(
         children: [
@@ -1298,8 +1412,7 @@ class _LivePosePainter extends CustomPainter {
     final points = <int, Offset>{};
 
     for (final landmark in landmarks) {
-      final visibility =
-          (landmark['visibility'] as num?)?.toDouble() ?? 1.0;
+      final visibility = (landmark['visibility'] as num?)?.toDouble() ?? 1.0;
       if (visibility < 0.25) continue;
 
       final rawX = (landmark['x'] as num?)?.toDouble();
@@ -1309,17 +1422,13 @@ class _LivePosePainter extends CustomPainter {
       final x = rawX <= 1.0 ? rawX * sourceWidth : rawX;
       final y = rawY <= 1.0 ? rawY * sourceHeight : rawY;
 
-      final index =
-          (landmark['index'] as num?)?.toInt() ?? points.length;
+      final index = (landmark['index'] as num?)?.toInt() ?? points.length;
 
-      points[index] = Offset(
-        offsetX + x * scale,
-        offsetY + y * scale,
-      );
+      points[index] = Offset(offsetX + x * scale, offsetY + y * scale);
     }
 
     final bonePaint = Paint()
-      ..color = const Color(0xFF72FF00)
+      ..color = const Color(0xFF86FF3C)
       ..strokeWidth = 3.2
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -1336,7 +1445,7 @@ class _LivePosePainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     final jointBorder = Paint()
-      ..color = const Color(0xFF72FF00)
+      ..color = const Color(0xFF86FF3C)
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 

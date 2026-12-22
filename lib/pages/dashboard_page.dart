@@ -2,16 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import '../services/fitness_plan.dart';
-import 'login_page.dart';
 import 'workout_page.dart';
-import 'nutrition_page.dart';
 import 'ai_coach_page.dart';
-import 'store_page.dart';
+import 'profile_page.dart';
 import 'user_info.dart';
 import 'model_inputs_page.dart';
+import '../widgets/forma_bottom_nav.dart';
 
 /// ============================================================
-/// FIT PRO - Dashboard Page
+/// FORMA AI - Dashboard Page
 /// ============================================================
 /// الصفحة الرئيسية بعد تسجيل الدخول.
 ///
@@ -30,18 +29,14 @@ import 'model_inputs_page.dart';
 /// - فتح صفحة Workout من زر Play
 /// - فتح صفحة Nutrition من Nutrition
 /// - فتح صفحة AI Coach من AI Coach Card
-/// - فتح صفحة Store من Store
+/// - AI Coach tab + FAB
 /// ============================================================
 
 class DashboardPage extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final VoidCallback? onThemeChanged;
 
-  const DashboardPage({
-    super.key,
-    this.onLocaleChanged,
-    this.onThemeChanged,
-  });
+  const DashboardPage({super.key, this.onLocaleChanged, this.onThemeChanged});
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -56,19 +51,19 @@ class _DashboardPageState extends State<DashboardPage> {
   // Main Color
   // ==========================================================
 
-  static const Color neonGreen = Color(0xFF72FF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   // ==========================================================
   // Bottom Navigation
   // ==========================================================
 
-  int _selectedIndex = 0;
-
   // ==========================================================
   // Water
   // ==========================================================
 
-  int _waterCups = 6;
+  int _waterCups = 0;
+  String _trainingLocation = 'gym';
+  bool _changingLocation = false;
 
   static const int _totalCups = 8;
 
@@ -90,6 +85,46 @@ class _DashboardPageState extends State<DashboardPage> {
     super.initState();
     _loadUser();
     _loadPlan();
+    _loadDashboardState();
+  }
+
+  Future<void> _loadDashboardState() async {
+    final cups = await ApiService.waterCupsToday();
+    final location = await ApiService.cachedTrainingLocation();
+    if (!mounted) return;
+    setState(() {
+      _waterCups = cups;
+      _trainingLocation = location;
+    });
+  }
+
+  Future<void> _changeLocation(String location) async {
+    if (_changingLocation || location == _trainingLocation) return;
+    setState(() {
+      _changingLocation = true;
+      _trainingLocation = location;
+    });
+    await ApiService.saveTrainingLocation(location);
+    final planMap = await ApiService.ensurePlan(force: true);
+    if (!mounted) return;
+    setState(() {
+      _changingLocation = false;
+      if (planMap != null) _plan = FitnessPlan.fromMap(planMap);
+    });
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          location == 'home'
+              ? (isArabic
+                    ? 'Home: كاميرا AI متاحة في Train'
+                    : 'Home: AI camera is available in Train')
+              : (isArabic
+                    ? 'Gym: جدول أسبوعي وفيديوهات'
+                    : 'Gym: weekly schedule and videos'),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadUser() async {
@@ -121,7 +156,7 @@ class _DashboardPageState extends State<DashboardPage> {
     double target, {
     required double fallback,
   }) {
-    if (actual <= 0 || target <= 0) return fallback;
+    if (actual <= 0 || target <= 0) return 0;
     return (actual / target).clamp(0.0, 1.0).toDouble();
   }
 
@@ -154,8 +189,9 @@ class _DashboardPageState extends State<DashboardPage> {
               ? 'Model is not reachable yet.'
               : 'Plan refreshed from the model.',
         ),
-        backgroundColor:
-            planMap == null ? const Color(0xFFB00020) : const Color(0xFF1B5E20),
+        backgroundColor: planMap == null
+            ? const Color(0xFFB00020)
+            : const Color(0xFF1B5E20),
       ),
     );
   }
@@ -180,18 +216,6 @@ class _DashboardPageState extends State<DashboardPage> {
   // Open Nutrition Page
   // ==========================================================
 
-  void _openNutritionPage() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => NutritionPage(
-          onLocaleChanged: widget.onLocaleChanged,
-          onThemeChanged: widget.onThemeChanged,
-        ),
-      ),
-    );
-  }
-
   // ==========================================================
   // Re-open the body-data screens (answers are pre-filled)
   // ==========================================================
@@ -205,8 +229,7 @@ class _DashboardPageState extends State<DashboardPage> {
       context,
       MaterialPageRoute(
         builder: (_) => UserInfoPage(
-          userId:
-              profile?['user_id']?.toString() ?? ApiService.guestUserId,
+          userId: profile?['user_id']?.toString(),
           fullName: _userName,
           onLocaleChanged: widget.onLocaleChanged,
           onThemeChanged: widget.onThemeChanged,
@@ -225,8 +248,7 @@ class _DashboardPageState extends State<DashboardPage> {
       context,
       MaterialPageRoute(
         builder: (_) => ModelInputsPage(
-          userId:
-              profile?['user_id']?.toString() ?? ApiService.guestUserId,
+          userId: profile?['user_id']?.toString(),
           fullName: _userName,
           onLocaleChanged: widget.onLocaleChanged,
           onThemeChanged: widget.onThemeChanged,
@@ -242,162 +264,23 @@ class _DashboardPageState extends State<DashboardPage> {
   void _openAICoachPage() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const AICoachPage(),
-      ),
+      MaterialPageRoute(builder: (_) => const AICoachPage()),
     );
   }
 
-  // ==========================================================
-  // Open Store Page
-  // ==========================================================
-
-  void _openStorePage() {
-    Navigator.pushReplacement(
+  void _openProfilePage() {
+    Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => StorePage(
+        builder: (_) => ProfilePage(
           onLocaleChanged: widget.onLocaleChanged,
           onThemeChanged: widget.onThemeChanged,
         ),
       ),
-    );
-  }
-
-  // ==========================================================
-  // Logout
-  // ==========================================================
-
-  Future<void> _logout() async {
-    await ApiService.clearSession();
-
-    if (!mounted) return;
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => LoginPage(
-          onLocaleChanged: widget.onLocaleChanged,
-          onThemeChanged: widget.onThemeChanged,
-        ),
-      ),
-    );
-  }
-
-  void _openProfileSheet(bool isDark, bool isArabic) {
-    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
-    final primaryText = isDark ? Colors.white : const Color(0xFF111111);
-    final secondaryText = isDark ? Colors.white60 : const Color(0xFF627064);
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: cardColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: secondaryText.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: neonGreen.withValues(alpha: 0.18),
-                      child: const Icon(Icons.person, color: neonGreen),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _userName,
-                            style: TextStyle(
-                              color: primaryText,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          Text(
-                            isArabic ? 'الملف الشخصي والإعدادات' : 'Profile & Quick Settings',
-                            style: TextStyle(color: secondaryText, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                ListTile(
-                  leading: const Icon(Icons.monitor_weight_outlined, color: neonGreen),
-                  title: Text(isArabic ? 'تعديل بيانات الجسم' : 'Edit Body Measurements', style: TextStyle(color: primaryText)),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openEditData();
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.tune_rounded, color: neonGreen),
-                  title: Text(isArabic ? 'إعدادات الخطة والميزانية' : 'Plan Inputs & Location', style: TextStyle(color: primaryText)),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openModelInputs();
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.dns_outlined, color: neonGreen),
-                  title: Text(isArabic ? 'عنوان سيرفر الباك إند' : 'Backend Server URL', style: TextStyle(color: primaryText)),
-                  subtitle: Text(ApiService.baseUrl, style: TextStyle(color: secondaryText, fontSize: 11)),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    ApiService.showServerSettingsDialog(context);
-                  },
-                ),
-                if (widget.onThemeChanged != null)
-                  ListTile(
-                    leading: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: neonGreen),
-                    title: Text(isArabic ? 'تغيير المظهر' : 'Toggle Theme', style: TextStyle(color: primaryText)),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      widget.onThemeChanged?.call();
-                    },
-                  ),
-                if (widget.onLocaleChanged != null)
-                  ListTile(
-                    leading: const Icon(Icons.language_rounded, color: neonGreen),
-                    title: Text(isArabic ? 'Switch to English' : 'التبديل للعربية', style: TextStyle(color: primaryText)),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      widget.onLocaleChanged?.call(Locale(isArabic ? 'en' : 'ar'));
-                    },
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
-                  title: Text(isArabic ? 'تسجيل الخروج' : 'Sign Out', style: const TextStyle(color: Colors.redAccent)),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _logout();
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    ).then((_) {
+      _loadUser();
+      _loadDashboardState();
+    });
   }
 
   @override
@@ -406,15 +289,13 @@ class _DashboardPageState extends State<DashboardPage> {
     // Theme
     // ========================================================
 
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // ========================================================
     // Language
     // ========================================================
 
-    final isArabic =
-        Localizations.localeOf(context).languageCode == 'ar';
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     // ========================================================
     // Colors
@@ -424,17 +305,13 @@ class _DashboardPageState extends State<DashboardPage> {
         ? const Color(0xFF080908)
         : const Color(0xFFF5F8F5);
 
-    final cardColor = isDark
-        ? const Color(0xFF191A19)
-        : Colors.white;
+    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
 
     final secondaryCardColor = isDark
         ? const Color(0xFF151615)
         : const Color(0xFFEFF3EF);
 
-    final primaryTextColor = isDark
-        ? Colors.white
-        : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
 
     final secondaryTextColor = isDark
         ? Colors.white60
@@ -450,83 +327,28 @@ class _DashboardPageState extends State<DashboardPage> {
       // ======================================================
       // Bottom Navigation
       // ======================================================
-
-      bottomNavigationBar: _BottomNavigation(
-        selectedIndex: _selectedIndex,
-        isDark: isDark,
-        secondaryTextColor: secondaryTextColor,
-        isArabic: isArabic,
-
-        onItemSelected: (index) {
-          // ==================================================
-          // Home
-          // ==================================================
-
-          if (index == 0) {
-            setState(() {
-              _selectedIndex = 0;
-            });
-
-            return;
-          }
-
-          // ==================================================
-          // Train
-          // ==================================================
-
-          if (index == 1) {
-            _openWorkoutPage();
-            return;
-          }
-
-          // ==================================================
-          // Nutrition
-          // ==================================================
-
-          if (index == 2) {
-            _openNutritionPage();
-            return;
-          }
-
-          // ==================================================
-          // Store
-          // ==================================================
-
-          if (index == 3) {
-            _openStorePage();
-            return;
-          }
-
-          // ==================================================
-          // Profile
-          // ==================================================
-
-          if (index == 4) {
-            _openProfileSheet(isDark, isArabic);
-            return;
-          }
-        },
+      bottomNavigationBar: FormaBottomNavBar(
+        currentIndex: FormaBottomNavBar.homeIndex,
+        onLocaleChanged: widget.onLocaleChanged,
+        onThemeChanged: widget.onThemeChanged,
+      ),
+      floatingActionButton: AiCoachFab(
+        onLocaleChanged: widget.onLocaleChanged,
+        onThemeChanged: widget.onThemeChanged,
       ),
 
       // ======================================================
       // Body
       // ======================================================
-
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
 
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              20,
-              18,
-              20,
-              28,
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
 
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
                 // ==================================================
@@ -537,54 +359,48 @@ class _DashboardPageState extends State<DashboardPage> {
                   children: [
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
 
                         children: [
                           Text(
                             isArabic
-                                ? 'صباح الخير،'
-                                : 'Good morning,',
+                                ? (DateTime.now().hour < 12
+                                      ? 'صباح الخير،'
+                                      : 'مساء الخير،')
+                                : (DateTime.now().hour < 12
+                                      ? 'Good morning,'
+                                      : 'Good evening,'),
 
-                            textDirection:
-                            isArabic
+                            textDirection: isArabic
                                 ? TextDirection.rtl
                                 : TextDirection.ltr,
 
                             style: TextStyle(
-                              color:
-                              secondaryTextColor,
+                              color: secondaryTextColor,
 
                               fontSize: 14,
 
-                              fontWeight:
-                              FontWeight.w500,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
 
-                          const SizedBox(
-                            height: 7,
-                          ),
+                          const SizedBox(height: 7),
 
                           Text(
                             '$_userName 👋',
 
-                            textDirection:
-                            TextDirection.ltr,
+                            textDirection: TextDirection.ltr,
 
                             maxLines: 1,
 
-                            overflow:
-                            TextOverflow.ellipsis,
+                            overflow: TextOverflow.ellipsis,
 
                             style: const TextStyle(
                               fontSize: 25,
 
-                              fontWeight:
-                              FontWeight.w900,
+                              fontWeight: FontWeight.w900,
 
-                              letterSpacing:
-                              -0.5,
+                              letterSpacing: -0.5,
                             ),
                           ),
                         ],
@@ -594,7 +410,6 @@ class _DashboardPageState extends State<DashboardPage> {
                     // ==================================================
                     // EDIT SAVED BODY DATA
                     // ==================================================
-
                     GestureDetector(
                       onTap: _openEditData,
 
@@ -607,13 +422,9 @@ class _DashboardPageState extends State<DashboardPage> {
                         decoration: BoxDecoration(
                           color: cardColor,
 
-                          borderRadius:
-                          BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(14),
 
-                          border: Border.all(
-                            color: neonGreen,
-                            width: 1.5,
-                          ),
+                          border: Border.all(color: neonGreen, width: 1.5),
                         ),
 
                         child: const Icon(
@@ -627,7 +438,6 @@ class _DashboardPageState extends State<DashboardPage> {
                     // ==================================================
                     // EDIT MODEL INPUTS (DAYS / MEALS / BUDGET)
                     // ==================================================
-
                     GestureDetector(
                       onTap: _openModelInputs,
 
@@ -640,13 +450,9 @@ class _DashboardPageState extends State<DashboardPage> {
                         decoration: BoxDecoration(
                           color: cardColor,
 
-                          borderRadius:
-                          BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(14),
 
-                          border: Border.all(
-                            color: neonGreen,
-                            width: 1.5,
-                          ),
+                          border: Border.all(color: neonGreen, width: 1.5),
                         ),
 
                         child: const Icon(
@@ -660,7 +466,6 @@ class _DashboardPageState extends State<DashboardPage> {
                     // ==================================================
                     // REFRESH MODEL PLAN
                     // ==================================================
-
                     GestureDetector(
                       onTap: _refreshPlan,
 
@@ -673,64 +478,50 @@ class _DashboardPageState extends State<DashboardPage> {
                         decoration: BoxDecoration(
                           color: cardColor,
 
-                          borderRadius:
-                          BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(14),
 
-                          border: Border.all(
-                            color: neonGreen,
-                            width: 1.5,
-                          ),
+                          border: Border.all(color: neonGreen, width: 1.5),
                         ),
 
                         child: _isRefreshingPlan
                             ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: neonGreen,
-                          ),
-                        )
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: neonGreen,
+                                ),
+                              )
                             : const Icon(
-                          Icons.refresh,
-                          color: neonGreen,
-                          size: 22,
-                        ),
+                                Icons.refresh,
+                                color: neonGreen,
+                                size: 22,
+                              ),
                       ),
                     ),
 
                     // ==================================================
                     // PROFILE / LOGOUT
                     // ==================================================
-
                     GestureDetector(
-                      onTap: _logout,
+                      onTap: _openProfilePage,
 
                       child: Container(
                         width: 45,
                         height: 45,
 
-                        decoration:
-                        BoxDecoration(
+                        decoration: BoxDecoration(
                           color: cardColor,
 
-                          borderRadius:
-                          BorderRadius.circular(
-                            14,
-                          ),
+                          borderRadius: BorderRadius.circular(14),
 
-                          border:
-                          Border.all(
-                            color: neonGreen,
-                            width: 1.5,
-                          ),
+                          border: Border.all(color: neonGreen, width: 1.5),
                         ),
 
                         child: Icon(
                           Icons.person_outline,
 
-                          color:
-                          primaryTextColor,
+                          color: primaryTextColor,
 
                           size: 25,
                         ),
@@ -742,7 +533,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 // ==================================================
                 // MODEL STATUS
                 // ==================================================
-
                 if (_plan != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -751,7 +541,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       isArabic
                           ? 'خطة AI جاهزة • ${_plan!.caloriesTarget} كالوري/يوم • ${_plan!.exercises.length} تمارين'
                           : 'AI plan ready • ${_plan!.caloriesTarget} kcal/day • '
-                          '${_plan!.exercises.length} exercises',
+                                '${_plan!.exercises.length} exercises',
                       textDirection: isArabic
                           ? TextDirection.rtl
                           : TextDirection.ltr,
@@ -763,152 +553,158 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
                   ),
 
-                const SizedBox(
-                  height: 28,
+                const SizedBox(height: 16),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(
+                      value: 'home',
+                      icon: const Icon(Icons.home_rounded, size: 18),
+                      label: Text(
+                        isArabic ? 'منزل • كاميرا AI' : 'Home • AI Camera',
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: 'gym',
+                      icon: const Icon(Icons.fitness_center, size: 18),
+                      label: Text(isArabic ? 'جيم • جدول' : 'Gym • Schedule'),
+                    ),
+                  ],
+                  selected: {_trainingLocation},
+                  onSelectionChanged: _changingLocation
+                      ? null
+                      : (selection) => _changeLocation(selection.first),
+                  style: SegmentedButton.styleFrom(
+                    selectedBackgroundColor: neonGreen,
+                    selectedForegroundColor: Colors.black,
+                    minimumSize: const Size.fromHeight(48),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
                 ),
+                if (_plan == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(
+                      isArabic
+                          ? 'لسه مفيش خطة من السيرفر — الأرقام هتظهر بعد توليدها، مش أرقام تجريبية.'
+                          : 'No server plan yet — numbers appear after it is generated, never as demo values.',
+                      style: TextStyle(
+                        color: secondaryTextColor,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 20),
 
                 // ==================================================
                 // CALORIES
                 // ==================================================
-
                 _CaloriesCard(
                   isDark: isDark,
                   cardColor: cardColor,
-                  primaryTextColor:
-                  primaryTextColor,
-                  secondaryTextColor:
-                  secondaryTextColor,
+                  primaryTextColor: primaryTextColor,
+                  secondaryTextColor: secondaryTextColor,
                   isArabic: isArabic,
-                  targetCalories:
-                  _plan?.caloriesTarget ?? 2200,
-                  actualCalories:
-                      _plan?.actualCalories ?? 0,
+                  targetCalories: _plan?.caloriesTarget ?? 0,
+                  actualCalories: _plan?.actualCalories ?? 0,
                 ),
 
-                const SizedBox(
-                  height: 16,
-                ),
+                const SizedBox(height: 16),
 
                 // ==================================================
                 // MACROS
                 // ==================================================
-
                 Row(
                   children: [
                     Expanded(
                       child: _MacroCard(
-                        title: isArabic
-                            ? 'بروتين'
-                            : 'PROTEIN',
+                        title: isArabic ? 'بروتين' : 'PROTEIN',
 
-                        value:
-                        '${_plan?.proteinG.round() ?? 98}g',
+                        value: _plan == null || _plan!.proteinG <= 0
+                            ? '--'
+                            : '${_plan!.proteinG.round()}g',
 
                         actual: _plan?.actualProteinG ?? 0,
 
                         progress: _macroProgress(
                           _plan?.actualProteinG ?? 0,
-                          _plan?.proteinG ?? 98,
-                          fallback: 0.62,
+                          _plan?.proteinG ?? 0,
+                          fallback: 0,
                         ),
 
                         color: neonGreen,
 
-                        cardColor:
-                        secondaryCardColor,
+                        cardColor: secondaryCardColor,
 
-                        primaryTextColor:
-                        primaryTextColor,
+                        primaryTextColor: primaryTextColor,
 
-                        secondaryTextColor:
-                        secondaryTextColor,
+                        secondaryTextColor: secondaryTextColor,
                       ),
                     ),
 
-                    const SizedBox(
-                      width: 10,
-                    ),
+                    const SizedBox(width: 10),
 
                     Expanded(
                       child: _MacroCard(
-                        title: isArabic
-                            ? 'كربوهيدرات'
-                            : 'CARBS',
+                        title: isArabic ? 'كربوهيدرات' : 'CARBS',
 
-                        value:
-                        '${_plan?.carbsG.round() ?? 145}g',
+                        value: _plan == null || _plan!.carbsG <= 0
+                            ? '--'
+                            : '${_plan!.carbsG.round()}g',
 
                         actual: _plan?.actualCarbsG ?? 0,
 
                         progress: _macroProgress(
                           _plan?.actualCarbsG ?? 0,
-                          _plan?.carbsG ?? 145,
-                          fallback: 0.68,
+                          _plan?.carbsG ?? 0,
+                          fallback: 0,
                         ),
 
-                        color:
-                        const Color(
-                          0xFFFFA21A,
-                        ),
+                        color: const Color(0xFFFFA21A),
 
-                        cardColor:
-                        secondaryCardColor,
+                        cardColor: secondaryCardColor,
 
-                        primaryTextColor:
-                        primaryTextColor,
+                        primaryTextColor: primaryTextColor,
 
-                        secondaryTextColor:
-                        secondaryTextColor,
+                        secondaryTextColor: secondaryTextColor,
                       ),
                     ),
 
-                    const SizedBox(
-                      width: 10,
-                    ),
+                    const SizedBox(width: 10),
 
                     Expanded(
                       child: _MacroCard(
-                        title: isArabic
-                            ? 'دهون'
-                            : 'FAT',
+                        title: isArabic ? 'دهون' : 'FAT',
 
-                        value:
-                        '${_plan?.fatG.round() ?? 42}g',
+                        value: _plan == null || _plan!.fatG <= 0
+                            ? '--'
+                            : '${_plan!.fatG.round()}g',
 
                         actual: _plan?.actualFatG ?? 0,
 
                         progress: _macroProgress(
                           _plan?.actualFatG ?? 0,
-                          _plan?.fatG ?? 42,
-                          fallback: 0.55,
+                          _plan?.fatG ?? 0,
+                          fallback: 0,
                         ),
 
-                        color:
-                        const Color(
-                          0xFFFF684D,
-                        ),
+                        color: const Color(0xFFFF684D),
 
-                        cardColor:
-                        secondaryCardColor,
+                        cardColor: secondaryCardColor,
 
-                        primaryTextColor:
-                        primaryTextColor,
+                        primaryTextColor: primaryTextColor,
 
-                        secondaryTextColor:
-                        secondaryTextColor,
+                        secondaryTextColor: secondaryTextColor,
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(
-                  height: 16,
-                ),
+                const SizedBox(height: 16),
 
                 // ==================================================
                 // FULL MODEL OUTPUT
                 // ==================================================
-
                 if (_plan != null)
                   _ModelDetailsCard(
                     plan: _plan!,
@@ -919,100 +715,77 @@ class _DashboardPageState extends State<DashboardPage> {
                     secondaryTextColor: secondaryTextColor,
                   ),
 
-                const SizedBox(
-                  height: 16,
-                ),
+                const SizedBox(height: 16),
 
                 // ==================================================
                 // TODAY'S WORKOUT
                 // ==================================================
-
                 _WorkoutCard(
                   isArabic: isArabic,
-                  workoutTitle: _plan?.workoutTitle,
-                  exerciseCount: _plan?.exercises.length ?? 8,
-                  minutes: _plan?.workoutMinutes ?? 45,
-                  calories: _plan?.workoutCalories ?? 380,
-                  onPlayPressed:
-                  _openWorkoutPage,
+                  workoutTitle: _plan == null || _plan!.workoutTitle.isEmpty
+                      ? null
+                      : _plan!.workoutTitle,
+                  isRestDay: _plan?.isRestDay ?? false,
+                  exerciseCount: _plan?.exercises.length ?? 0,
+                  minutes: _plan?.workoutMinutes ?? 0,
+                  calories: _plan?.workoutCalories ?? 0,
+                  onPlayPressed: _openWorkoutPage,
                 ),
 
-                const SizedBox(
-                  height: 16,
-                ),
+                const SizedBox(height: 16),
 
                 // ==================================================
                 // WATER
                 // ==================================================
-
                 _WaterCard(
                   isDark: isDark,
 
-                  cardColor:
-                  cardColor,
+                  cardColor: cardColor,
 
-                  primaryTextColor:
-                  primaryTextColor,
+                  primaryTextColor: primaryTextColor,
 
-                  secondaryTextColor:
-                  secondaryTextColor,
+                  secondaryTextColor: secondaryTextColor,
 
-                  borderColor:
-                  borderColor,
+                  borderColor: borderColor,
 
-                  cups:
-                  _waterCups,
+                  cups: _waterCups,
 
-                  totalCups:
-                  _totalCups,
+                  totalCups: _totalCups,
 
-                  isArabic:
-                  isArabic,
+                  isArabic: isArabic,
 
-                  onCupPressed:
-                      (index) {
+                  onCupPressed: (index) {
                     setState(() {
-                      if (_waterCups ==
-                          index + 1) {
+                      if (_waterCups == index + 1) {
                         _waterCups--;
                       } else {
-                        _waterCups =
-                            index + 1;
+                        _waterCups = index + 1;
                       }
                     });
+                    ApiService.saveWaterCupsToday(_waterCups);
                   },
                 ),
 
-                const SizedBox(
-                  height: 16,
-                ),
+                const SizedBox(height: 16),
 
                 // ==================================================
                 // AI COACH
                 // ==================================================
-
                 _AICoachCard(
                   isDark: isDark,
 
-                  isArabic:
-                  isArabic,
+                  isArabic: isArabic,
 
-                  primaryTextColor:
-                  primaryTextColor,
+                  primaryTextColor: primaryTextColor,
 
-                  secondaryTextColor:
-                  secondaryTextColor,
+                  secondaryTextColor: secondaryTextColor,
 
-                  borderColor:
-                  borderColor,
+                  borderColor: borderColor,
 
-                  onTap:
-                  _openAICoachPage,
+                  onTap: _openAICoachPage,
                 ),
 
-                const SizedBox(
-                  height: 24,
-                ),
+                const SizedBox(height: 24),
               ],
             ),
           ),
@@ -1047,25 +820,19 @@ class _CaloriesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress =
-        targetCalories > 0 && actualCalories > 0
-            ? (actualCalories / targetCalories)
-                .clamp(0.0, 1.0)
-                .toDouble()
-            : 0.73;
+    final progress = targetCalories > 0 && actualCalories > 0
+        ? (actualCalories / targetCalories).clamp(0.0, 1.0).toDouble()
+        : 0.0;
 
     return Container(
       width: double.infinity,
 
-      padding:
-      const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(20),
 
-      decoration:
-      BoxDecoration(
+      decoration: BoxDecoration(
         color: cardColor,
 
-        borderRadius:
-        BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(24),
       ),
 
       child: Row(
@@ -1075,72 +842,50 @@ class _CaloriesCard extends StatelessWidget {
             height: 145,
 
             child: Stack(
-              alignment:
-              Alignment.center,
+              alignment: Alignment.center,
 
               children: [
                 SizedBox(
                   width: 114,
                   height: 114,
 
-                  child:
-                  CircularProgressIndicator(
+                  child: CircularProgressIndicator(
                     value: progress,
 
                     strokeWidth: 10,
 
-                    backgroundColor:
-                    isDark
-                        ? const Color(
-                      0xFF303130,
-                    )
-                        : const Color(
-                      0xFFDDE5DE,
-                    ),
+                    backgroundColor: isDark
+                        ? const Color(0xFF303130)
+                        : const Color(0xFFDDE5DE),
 
-                    valueColor:
-                    const AlwaysStoppedAnimation<
-                        Color>(
-                      Color(
-                        0xFF72FF00,
-                      ),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF86FF3C),
                     ),
                   ),
                 ),
 
                 Column(
-                  mainAxisSize:
-                  MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.min,
 
                   children: [
                     Text(
-                      '$targetCalories',
+                      targetCalories > 0 ? '$targetCalories' : '--',
 
-                      style:
-                      TextStyle(
-                        color:
-                        primaryTextColor,
+                      style: TextStyle(
+                        color: primaryTextColor,
 
                         fontSize: 27,
 
-                        fontWeight:
-                        FontWeight.w900,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
 
                     Text(
                       '/ kcal/day',
 
-                      textDirection:
-                      TextDirection.ltr,
+                      textDirection: TextDirection.ltr,
 
-                      style:
-                      TextStyle(
-                        color:
-                        secondaryTextColor,
-
-                        fontSize: 10,
-                      ),
+                      style: TextStyle(color: secondaryTextColor, fontSize: 10),
                     ),
                   ],
                 ),
@@ -1148,102 +893,65 @@ class _CaloriesCard extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(
-            width: 10,
-          ),
+          const SizedBox(width: 10),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
                 Text(
-                  isArabic
-                      ? 'السعرات اليومية'
-                      : 'Daily Calories',
+                  isArabic ? 'السعرات اليومية' : 'Daily Calories',
 
-                  textDirection:
-                  isArabic
+                  textDirection: isArabic
                       ? TextDirection.rtl
                       : TextDirection.ltr,
 
-                  style: TextStyle(
-                    color:
-                    secondaryTextColor,
-
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: secondaryTextColor, fontSize: 12),
                 ),
 
-                const SizedBox(
-                  height: 6,
-                ),
+                const SizedBox(height: 6),
 
                 Text(
-                  isArabic
-                      ? 'من خطة الموديل'
-                      : 'From the AI model',
+                  isArabic ? 'من خطة الموديل' : 'From the AI model',
 
-                  textDirection:
-                  isArabic
+                  textDirection: isArabic
                       ? TextDirection.rtl
                       : TextDirection.ltr,
 
-                  style:
-                  const TextStyle(
-                    color:
-                    Color(
-                      0xFF72FF00,
-                    ),
+                  style: const TextStyle(
+                    color: Color(0xFF86FF3C),
 
                     fontSize: 14,
 
-                    fontWeight:
-                    FontWeight.w900,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
 
-                const SizedBox(
-                  height: 15,
-                ),
+                const SizedBox(height: 15),
 
                 _CalorieRow(
-                  title: isArabic
-                      ? 'الهدف'
-                      : 'Target',
+                  title: isArabic ? 'الهدف' : 'Target',
 
-                  value:
-                  '$targetCalories kcal',
+                  value: targetCalories > 0 ? '$targetCalories kcal' : '--',
 
-                  color:
-                  const Color(
-                    0xFF72FF00,
-                  ),
+                  color: const Color(0xFF86FF3C),
 
-                  textColor:
-                  secondaryTextColor,
+                  textColor: secondaryTextColor,
                 ),
 
-                const SizedBox(
-                  height: 10,
-                ),
+                const SizedBox(height: 10),
 
                 _CalorieRow(
-                  title: isArabic
-                      ? 'إجمالي الخطة'
-                      : 'Plan total',
+                  title: isArabic ? 'إجمالي الخطة' : 'Plan total',
 
-                  value:
-                  '${actualCalories.round()} kcal',
+                  value: actualCalories > 0
+                      ? '${actualCalories.round()} kcal'
+                      : '--',
 
-                  color:
-                  const Color(
-                    0xFFFF684D,
-                  ),
+                  color: const Color(0xFFFF684D),
 
-                  textColor:
-                  secondaryTextColor,
+                  textColor: secondaryTextColor,
                 ),
               ],
             ),
@@ -1276,31 +984,20 @@ class _CalorieRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-
-            style:
-            TextStyle(
-              color: textColor,
-              fontSize: 12,
-            ),
-          ),
+          child: Text(title, style: TextStyle(color: textColor, fontSize: 12)),
         ),
 
         Text(
           value,
 
-          textDirection:
-          TextDirection.ltr,
+          textDirection: TextDirection.ltr,
 
-          style:
-          TextStyle(
+          style: TextStyle(
             color: color,
 
             fontSize: 12,
 
-            fontWeight:
-            FontWeight.w800,
+            fontWeight: FontWeight.w800,
           ),
         ),
       ],
@@ -1312,8 +1009,7 @@ class _CalorieRow extends StatelessWidget {
 // Macro Card
 // ============================================================
 
-class _MacroCard
-    extends StatelessWidget {
+class _MacroCard extends StatelessWidget {
   final String title;
   final String value;
   final double actual;
@@ -1339,58 +1035,45 @@ class _MacroCard
     return Container(
       height: 108,
 
-      padding:
-      const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(14),
 
-      decoration:
-      BoxDecoration(
+      decoration: BoxDecoration(
         color: cardColor,
 
-        borderRadius:
-        BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
       ),
 
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
           Text(
             title,
 
-            style:
-            TextStyle(
-              color:
-              secondaryTextColor,
+            style: TextStyle(
+              color: secondaryTextColor,
 
               fontSize: 10,
 
-              fontWeight:
-              FontWeight.w700,
+              fontWeight: FontWeight.w700,
 
               letterSpacing: 0.8,
             ),
           ),
 
-          const SizedBox(
-            height: 9,
-          ),
+          const SizedBox(height: 9),
 
           Text(
             value,
 
-            textDirection:
-            TextDirection.ltr,
+            textDirection: TextDirection.ltr,
 
-            style:
-            TextStyle(
-              color:
-              primaryTextColor,
+            style: TextStyle(
+              color: primaryTextColor,
 
               fontSize: 19,
 
-              fontWeight:
-              FontWeight.w900,
+              fontWeight: FontWeight.w900,
             ),
           ),
 
@@ -1402,10 +1085,7 @@ class _MacroCard
 
                 textDirection: TextDirection.ltr,
 
-                style: TextStyle(
-                  color: secondaryTextColor,
-                  fontSize: 9,
-                ),
+                style: TextStyle(color: secondaryTextColor, fontSize: 9),
               ),
             ),
 
@@ -1414,40 +1094,24 @@ class _MacroCard
           Container(
             height: 4,
 
-            width:
-            double.infinity,
+            width: double.infinity,
 
-            decoration:
-            BoxDecoration(
-              color:
-              Colors.black
-                  .withValues(
-                alpha: 0.15,
-              ),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.15),
 
-              borderRadius:
-              BorderRadius.circular(
-                5,
-              ),
+              borderRadius: BorderRadius.circular(5),
             ),
 
-            child:
-            FractionallySizedBox(
-              alignment:
-              Alignment.centerLeft,
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
 
-              widthFactor:
-              progress,
+              widthFactor: progress,
 
               child: Container(
-                decoration:
-                BoxDecoration(
+                decoration: BoxDecoration(
                   color: color,
 
-                  borderRadius:
-                  BorderRadius.circular(
-                    5,
-                  ),
+                  borderRadius: BorderRadius.circular(5),
                 ),
               ),
             ),
@@ -1524,10 +1188,7 @@ class _ModelDetailsCard extends StatelessWidget {
           '${plan.actualFatG.round()}g',
         ),
       if (plan.splitType.isNotEmpty)
-        _metric(
-          isArabic ? 'النظام' : 'Split',
-          plan.splitType,
-        ),
+        _metric(isArabic ? 'النظام' : 'Split', plan.splitType),
       _metric(
         isArabic ? 'أيام التدريب' : 'Training days',
         '${plan.trainingDays}',
@@ -1543,10 +1204,7 @@ class _ModelDetailsCard extends StatelessWidget {
           '${(plan.progressionConfidence * 100).round()}%',
         ),
       if (plan.meals.isNotEmpty)
-        _metric(
-          isArabic ? 'وجبات' : 'Meals',
-          '${plan.meals.length}',
-        ),
+        _metric(isArabic ? 'وجبات' : 'Meals', '${plan.meals.length}'),
     ];
 
     return Container(
@@ -1555,7 +1213,9 @@ class _ModelDetailsCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF72FF00).withValues(alpha: 0.45)),
+        border: Border.all(
+          color: const Color(0xFF86FF3C).withValues(alpha: 0.45),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1563,18 +1223,14 @@ class _ModelDetailsCard extends StatelessWidget {
           Text(
             isArabic ? 'مخرجات الموديل' : 'AI MODEL OUTPUT',
             style: const TextStyle(
-              color: Color(0xFF72FF00),
+              color: Color(0xFF86FF3C),
               fontSize: 12,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.6,
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: metrics,
-          ),
+          Wrap(spacing: 8, runSpacing: 8, children: metrics),
           if (plan.modelType.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
@@ -1608,13 +1264,13 @@ class _ModelDetailsCard extends StatelessWidget {
 // Workout Card
 // ============================================================
 
-class _WorkoutCard
-    extends StatelessWidget {
+class _WorkoutCard extends StatelessWidget {
   final bool isArabic;
   final String? workoutTitle;
   final int exerciseCount;
   final int minutes;
   final int calories;
+  final bool isRestDay;
 
   final VoidCallback onPlayPressed;
 
@@ -1625,6 +1281,7 @@ class _WorkoutCard
     required this.exerciseCount,
     required this.minutes,
     required this.calories,
+    this.isRestDay = false,
   });
 
   @override
@@ -1637,23 +1294,15 @@ class _WorkoutCard
 
         width: double.infinity,
 
-        decoration:
-        BoxDecoration(
-          borderRadius:
-          BorderRadius.circular(22),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
 
-          gradient:
-          const LinearGradient(
-            colors: [
-              Color(0xFF080909),
-              Color(0xFF151716),
-            ],
+          gradient: const LinearGradient(
+            colors: [Color(0xFF080909), Color(0xFF151716)],
 
-            begin:
-            Alignment.centerLeft,
+            begin: Alignment.centerLeft,
 
-            end:
-            Alignment.centerRight,
+            end: Alignment.centerRight,
           ),
         ),
 
@@ -1661,10 +1310,7 @@ class _WorkoutCard
           children: [
             Positioned.fill(
               child: ClipRRect(
-                borderRadius:
-                BorderRadius.circular(
-                  22,
-                ),
+                borderRadius: BorderRadius.circular(22),
 
                 child: Opacity(
                   opacity: 0.35,
@@ -1674,8 +1320,7 @@ class _WorkoutCard
 
                     fit: BoxFit.cover,
 
-                    alignment:
-                    Alignment.center,
+                    alignment: Alignment.center,
                   ),
                 ),
               ),
@@ -1683,115 +1328,83 @@ class _WorkoutCard
 
             Positioned.fill(
               child: Container(
-                decoration:
-                BoxDecoration(
-                  borderRadius:
-                  BorderRadius.circular(
-                    22,
-                  ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
 
-                  gradient:
-                  const LinearGradient(
-                    colors: [
-                      Colors.black,
-                      Colors.transparent,
-                    ],
+                  gradient: const LinearGradient(
+                    colors: [Colors.black, Colors.transparent],
 
-                    begin:
-                    Alignment.centerLeft,
+                    begin: Alignment.centerLeft,
 
-                    end:
-                    Alignment.centerRight,
+                    end: Alignment.centerRight,
                   ),
                 ),
               ),
             ),
 
             Padding(
-              padding:
-              const EdgeInsets.all(
-                20,
-              ),
+              padding: const EdgeInsets.all(20),
 
               child: Column(
-                crossAxisAlignment:
-                CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
 
                 children: [
                   Text(
-                    isArabic
-                        ? 'تمرين اليوم'
-                        : "TODAY'S WORKOUT",
+                    isRestDay
+                        ? (isArabic
+                              ? 'يوم راحة • التمرين الجاي'
+                              : 'REST DAY • NEXT SESSION')
+                        : (isArabic ? 'تمرين اليوم' : "TODAY'S WORKOUT"),
 
-                    textDirection:
-                    isArabic
+                    textDirection: isArabic
                         ? TextDirection.rtl
                         : TextDirection.ltr,
 
-                    style:
-                    const TextStyle(
-                      color:
-                      Color(
-                        0xFF72FF00,
-                      ),
+                    style: const TextStyle(
+                      color: Color(0xFF86FF3C),
 
                       fontSize: 10,
 
-                      fontWeight:
-                      FontWeight.w900,
+                      fontWeight: FontWeight.w900,
 
                       letterSpacing: 1,
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 10,
-                  ),
+                  const SizedBox(height: 10),
 
                   Text(
-                    workoutTitle ??
-                        (isArabic
-                            ? 'تمرين الجزء العلوي'
-                            : 'Upper Body Push'),
+                    workoutTitle ?? (isArabic ? 'لسه مفيش خطة' : 'No plan yet'),
 
-                    textDirection:
-                    isArabic
+                    textDirection: isArabic
                         ? TextDirection.rtl
                         : TextDirection.ltr,
 
-                    style:
-                    const TextStyle(
-                      color:
-                      Colors.white,
+                    style: const TextStyle(
+                      color: Colors.white,
 
                       fontSize: 17,
 
-                      fontWeight:
-                      FontWeight.w900,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 9,
-                  ),
+                  const SizedBox(height: 9),
 
                   Text(
-                    isArabic
-                        ? '$exerciseCount تمارين • $minutes دقيقة • $calories كالوري'
-                        : '$exerciseCount exercises • $minutes min • $calories kcal',
+                    exerciseCount == 0
+                        ? (isArabic
+                              ? 'افتح Train بعد توليد الخطة'
+                              : 'Open Train after your plan is generated')
+                        : isArabic
+                        ? '$exerciseCount تمارين${minutes > 0 ? ' • $minutes دقيقة' : ''}${calories > 0 ? ' • $calories كالوري' : ''}'
+                        : '$exerciseCount exercises${minutes > 0 ? ' • $minutes min' : ''}${calories > 0 ? ' • $calories kcal' : ''}',
 
-                    textDirection:
-                    isArabic
+                    textDirection: isArabic
                         ? TextDirection.rtl
                         : TextDirection.ltr,
 
-                    style:
-                    const TextStyle(
-                      color:
-                      Colors.white70,
-
-                      fontSize: 10,
-                    ),
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
                   ),
                 ],
               ),
@@ -1802,32 +1415,22 @@ class _WorkoutCard
               top: 48,
 
               child: GestureDetector(
-                onTap:
-                onPlayPressed,
+                onTap: onPlayPressed,
 
                 child: Container(
                   width: 45,
                   height: 45,
 
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    const Color(
-                      0xFF72FF00,
-                    ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF86FF3C),
 
-                    borderRadius:
-                    BorderRadius.circular(
-                      14,
-                    ),
+                    borderRadius: BorderRadius.circular(14),
                   ),
 
-                  child:
-                  const Icon(
+                  child: const Icon(
                     Icons.play_arrow,
 
-                    color:
-                    Colors.black,
+                    color: Colors.black,
 
                     size: 24,
                   ),
@@ -1845,8 +1448,7 @@ class _WorkoutCard
 // Water Card
 // ============================================================
 
-class _WaterCard
-    extends StatelessWidget {
+class _WaterCard extends StatelessWidget {
   final bool isDark;
   final Color cardColor;
   final Color primaryTextColor;
@@ -1858,8 +1460,7 @@ class _WaterCard
 
   final bool isArabic;
 
-  final ValueChanged<int>
-  onCupPressed;
+  final ValueChanged<int> onCupPressed;
 
   const _WaterCard({
     required this.isDark,
@@ -1876,91 +1477,63 @@ class _WaterCard
   @override
   Widget build(BuildContext context) {
     return Container(
-      width:
-      double.infinity,
+      width: double.infinity,
 
-      padding:
-      const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(20),
 
-      decoration:
-      BoxDecoration(
-        color:
-        cardColor,
+      decoration: BoxDecoration(
+        color: cardColor,
 
-        borderRadius:
-        BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(22),
       ),
 
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
           Row(
             children: [
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
                     Text(
-                      isArabic
-                          ? 'كمية المياه'
-                          : 'Water Intake',
+                      isArabic ? 'كمية المياه' : 'Water Intake',
 
-                      textDirection:
-                      isArabic
+                      textDirection: isArabic
                           ? TextDirection.rtl
                           : TextDirection.ltr,
 
-                      style:
-                      TextStyle(
-                        color:
-                        secondaryTextColor,
-
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: secondaryTextColor, fontSize: 13),
                     ),
 
-                    const SizedBox(
-                      height: 4,
-                    ),
+                    const SizedBox(height: 4),
 
                     RichText(
-                      textDirection:
-                      TextDirection.ltr,
+                      textDirection: TextDirection.ltr,
 
-                      text:
-                      TextSpan(
+                      text: TextSpan(
                         children: [
                           TextSpan(
                             text: '1.8L',
 
-                            style:
-                            TextStyle(
-                              color:
-                              primaryTextColor,
+                            style: TextStyle(
+                              color: primaryTextColor,
 
-                              fontSize:
-                              21,
+                              fontSize: 21,
 
-                              fontWeight:
-                              FontWeight.w900,
+                              fontWeight: FontWeight.w900,
                             ),
                           ),
 
                           TextSpan(
-                            text:
-                            ' / 3L',
+                            text: ' / 3L',
 
-                            style:
-                            TextStyle(
-                              color:
-                              secondaryTextColor,
+                            style: TextStyle(
+                              color: secondaryTextColor,
 
-                              fontSize:
-                              13,
+                              fontSize: 13,
                             ),
                           ),
                         ],
@@ -1970,139 +1543,79 @@ class _WaterCard
                 ),
               ),
 
-              const Icon(
-                Icons.water_drop,
-
-                color:
-                Color(
-                  0xFF5EC7FF,
-                ),
-
-                size: 38,
-              ),
+              const Icon(Icons.water_drop, color: Color(0xFF5EC7FF), size: 38),
             ],
           ),
 
-          const SizedBox(
-            height: 15,
-          ),
+          const SizedBox(height: 15),
 
           Container(
             height: 8,
 
-            width:
-            double.infinity,
+            width: double.infinity,
 
-            decoration:
-            BoxDecoration(
-              color: isDark
-                  ? const Color(
-                0xFF343534,
-              )
-                  : const Color(
-                0xFFDCE5DE,
-              ),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF343534) : const Color(0xFFDCE5DE),
 
-              borderRadius:
-              BorderRadius.circular(
-                10,
-              ),
+              borderRadius: BorderRadius.circular(10),
             ),
 
-            child:
-            FractionallySizedBox(
-              alignment:
-              Alignment.centerLeft,
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
 
-              widthFactor:
-              cups / totalCups,
+              widthFactor: cups / totalCups,
 
               child: Container(
-                decoration:
-                BoxDecoration(
-                  color:
-                  const Color(
-                    0xFF36AFFF,
-                  ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF36AFFF),
 
-                  borderRadius:
-                  BorderRadius.circular(
-                    10,
-                  ),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
           ),
 
-          const SizedBox(
-            height: 12,
-          ),
+          const SizedBox(height: 12),
 
           Row(
-            mainAxisAlignment:
-            MainAxisAlignment
-                .spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
-            children:
-            List.generate(
-              totalCups,
-                  (index) {
-                final filled =
-                    index < cups;
+            children: List.generate(totalCups, (index) {
+              final filled = index < cups;
 
-                return GestureDetector(
-                  onTap: () {
-                    onCupPressed(
-                      index,
-                    );
-                  },
+              return GestureDetector(
+                onTap: () {
+                  onCupPressed(index);
+                },
 
-                  child: Container(
-                    width: 35,
-                    height: 35,
+                child: Container(
+                  width: 35,
+                  height: 35,
 
-                    decoration:
-                    BoxDecoration(
-                      color: filled
-                          ? const Color(
-                        0xFF173B4C,
-                      )
-                          : Colors.transparent,
+                  decoration: BoxDecoration(
+                    color: filled
+                        ? const Color(0xFF173B4C)
+                        : Colors.transparent,
 
-                      borderRadius:
-                      BorderRadius.circular(
-                        9,
-                      ),
+                    borderRadius: BorderRadius.circular(9),
 
-                      border:
-                      Border.all(
-                        color: filled
-                            ? const Color(
-                          0xFF3185AC,
-                        )
-                            : borderColor,
-                      ),
-                    ),
-
-                    child: Icon(
-                      filled
-                          ? Icons.water_drop
-                          : Icons.circle_outlined,
-
-                      color: filled
-                          ? const Color(
-                        0xFF5EC7FF,
-                      )
-                          : secondaryTextColor,
-
-                      size: filled
-                          ? 16
-                          : 10,
+                    border: Border.all(
+                      color: filled ? const Color(0xFF3185AC) : borderColor,
                     ),
                   ),
-                );
-              },
-            ),
+
+                  child: Icon(
+                    filled ? Icons.water_drop : Icons.circle_outlined,
+
+                    color: filled
+                        ? const Color(0xFF5EC7FF)
+                        : secondaryTextColor,
+
+                    size: filled ? 16 : 10,
+                  ),
+                ),
+              );
+            }),
           ),
         ],
       ),
@@ -2114,8 +1627,7 @@ class _WaterCard
 // AI Coach Card
 // ============================================================
 
-class _AICoachCard
-    extends StatelessWidget {
+class _AICoachCard extends StatelessWidget {
   final bool isDark;
   final bool isArabic;
 
@@ -2148,37 +1660,17 @@ class _AICoachCard
       onTap: onTap,
 
       child: Container(
-        width:
-        double.infinity,
+        width: double.infinity,
 
-        padding:
-        const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
 
-        decoration:
-        BoxDecoration(
-          color: isDark
-              ? const Color(
-            0xFF101B0D,
-          )
-              : const Color(
-            0xFFF3FAEE,
-          ),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF101B0D) : const Color(0xFFF3FAEE),
 
-          borderRadius:
-          BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(22),
 
-          border:
-          Border.all(
-            color: isDark
-                ? const Color(
-              0xFF315C20,
-            )
-                : const Color(
-              0xFFB8DDA5,
-            ),
+          border: Border.all(
+            color: isDark ? const Color(0xFF315C20) : const Color(0xFFB8DDA5),
 
             width: 1,
           ),
@@ -2190,90 +1682,59 @@ class _AICoachCard
               width: 48,
               height: 48,
 
-              decoration:
-              BoxDecoration(
-                color:
-                const Color(
-                  0xFF72FF00,
-                ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF86FF3C),
 
-                borderRadius:
-                BorderRadius.circular(
-                  15,
-                ),
+                borderRadius: BorderRadius.circular(15),
               ),
 
-              child:
-              const Center(
-                child: Text(
-                  '🤖',
-
-                  style:
-                  TextStyle(
-                    fontSize: 24,
-                  ),
-                ),
+              child: const Center(
+                child: Text('🤖', style: TextStyle(fontSize: 24)),
               ),
             ),
 
-            const SizedBox(
-              width: 15,
-            ),
+            const SizedBox(width: 15),
 
             Expanded(
               child: Column(
-                crossAxisAlignment:
-                CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
 
                 children: [
                   const Text(
                     'AI Coach',
 
-                    textDirection:
-                    TextDirection.ltr,
+                    textDirection: TextDirection.ltr,
 
-                    style:
-                    TextStyle(
-                      color:
-                      Color(
-                        0xFF72FF00,
-                      ),
+                    style: TextStyle(
+                      color: Color(0xFF86FF3C),
 
                       fontSize: 12,
 
-                      fontWeight:
-                      FontWeight.w900,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 5,
-                  ),
+                  const SizedBox(height: 5),
 
                   Text(
                     isArabic
                         ? 'اسألني أي شيء عن أهدافك الرياضية'
                         : 'Ask me anything about your fitness goals',
 
-                    textDirection:
-                    isArabic
+                    textDirection: isArabic
                         ? TextDirection.rtl
                         : TextDirection.ltr,
 
                     maxLines: 2,
 
-                    overflow:
-                    TextOverflow.ellipsis,
+                    overflow: TextOverflow.ellipsis,
 
-                    style:
-                    TextStyle(
-                      color:
-                      primaryTextColor,
+                    style: TextStyle(
+                      color: primaryTextColor,
 
                       fontSize: 14,
 
-                      fontWeight:
-                      FontWeight.w800,
+                      fontWeight: FontWeight.w800,
 
                       height: 1.25,
                     ),
@@ -2282,233 +1743,16 @@ class _AICoachCard
               ),
             ),
 
-            const SizedBox(
-              width: 8,
-            ),
+            const SizedBox(width: 8),
 
             Icon(
-              isArabic
-                  ? Icons.chevron_left
-                  : Icons.chevron_right,
+              isArabic ? Icons.chevron_left : Icons.chevron_right,
 
-              color:
-              const Color(
-                0xFF72FF00,
-              ),
+              color: const Color(0xFF86FF3C),
 
               size: 27,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// ============================================================
-// Bottom Navigation
-// ============================================================
-
-class _BottomNavigation
-    extends StatelessWidget {
-  final int selectedIndex;
-
-  final bool isDark;
-  final bool isArabic;
-
-  final Color secondaryTextColor;
-
-  final ValueChanged<int>
-  onItemSelected;
-
-  const _BottomNavigation({
-    required this.selectedIndex,
-    required this.isDark,
-    required this.isArabic,
-    required this.secondaryTextColor,
-    required this.onItemSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      (
-      Icons.home_outlined,
-      Icons.home,
-      'Home',
-      'الرئيسية',
-      ),
-      (
-      Icons.fitness_center_outlined,
-      Icons.fitness_center,
-      'Train',
-      'التمرين',
-      ),
-      (
-      Icons.restaurant_outlined,
-      Icons.restaurant,
-      'Nutrition',
-      'التغذية',
-      ),
-      (
-      Icons.shopping_bag_outlined,
-      Icons.shopping_bag,
-      'Store',
-      'المتجر',
-      ),
-      (
-      Icons.person_outline,
-      Icons.person,
-      'Profile',
-      'الحساب',
-      ),
-    ];
-
-    return Container(
-      decoration:
-      BoxDecoration(
-        color: isDark
-            ? const Color(
-          0xFF0B0C0B,
-        )
-            : Colors.white,
-
-        border:
-        Border(
-          top:
-          BorderSide(
-            color: isDark
-                ? const Color(
-              0xFF222322,
-            )
-                : const Color(
-              0xFFDCE4DD,
-            ),
-          ),
-        ),
-      ),
-
-      child: SafeArea(
-        child: Padding(
-          padding:
-          const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 7,
-          ),
-
-          child: Row(
-            mainAxisAlignment:
-            MainAxisAlignment
-                .spaceAround,
-
-            children:
-            List.generate(
-              items.length,
-                  (index) {
-                final selected =
-                    selectedIndex ==
-                        index;
-
-                final item =
-                items[index];
-
-                return Expanded(
-                  child:
-                  GestureDetector(
-                    onTap: () {
-                      onItemSelected(
-                        index,
-                      );
-                    },
-
-                    child: Column(
-                      mainAxisSize:
-                      MainAxisSize.min,
-
-                      children: [
-                        Icon(
-                          selected
-                              ? item.$2
-                              : item.$1,
-
-                          color: selected
-                              ? const Color(
-                            0xFF72FF00,
-                          )
-                              : secondaryTextColor,
-
-                          size: 22,
-                        ),
-
-                        const SizedBox(
-                          height: 4,
-                        ),
-
-                        Text(
-                          isArabic
-                              ? item.$4
-                              : item.$3,
-
-                          textDirection:
-                          isArabic
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-
-                          style:
-                          TextStyle(
-                            color: selected
-                                ? const Color(
-                              0xFF72FF00,
-                            )
-                                : secondaryTextColor,
-
-                            fontSize: 9,
-
-                            fontWeight:
-                            selected
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                          ),
-                        ),
-
-                        const SizedBox(
-                          height: 3,
-                        ),
-
-                        AnimatedContainer(
-                          duration:
-                          const Duration(
-                            milliseconds: 200,
-                          ),
-
-                          width:
-                          selected
-                              ? 4
-                              : 0,
-
-                          height:
-                          selected
-                              ? 4
-                              : 0,
-
-                          decoration:
-                          const BoxDecoration(
-                            color:
-                            Color(
-                              0xFF72FF00,
-                            ),
-
-                            shape:
-                            BoxShape.circle,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
         ),
       ),
     );

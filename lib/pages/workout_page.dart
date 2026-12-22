@@ -4,16 +4,15 @@ import '../services/api_service.dart';
 import '../services/fitness_plan.dart';
 import '../widgets/exercise_video_dialog.dart';
 import 'dashboard_page.dart';
+import 'post_workout_report_page.dart';
 import 'live_workout_page.dart';
-import 'nutrition_page.dart';
-import 'store_page.dart';
-import 'user_info.dart';
+import '../widgets/forma_bottom_nav.dart';
 
 /// ============================================================
-/// FIT PRO - Main Color
+/// FORMA AI - Main Color
 /// ============================================================
 
-const Color neonGreen = Color(0xFF72FF00);
+const Color neonGreen = Color(0xFF86FF3C);
 
 /// ============================================================
 /// Helper
@@ -22,10 +21,10 @@ const Color neonGreen = Color(0xFF72FF00);
 /// ============================================================
 
 void openWorkoutPage(
-    BuildContext context, {
-      ValueChanged<Locale>? onLocaleChanged,
-      VoidCallback? onThemeChanged,
-    }) {
+  BuildContext context, {
+  ValueChanged<Locale>? onLocaleChanged,
+  VoidCallback? onThemeChanged,
+}) {
   Navigator.push(
     context,
     MaterialPageRoute(
@@ -38,18 +37,14 @@ void openWorkoutPage(
 }
 
 /// ============================================================
-/// FIT PRO - Workout Page
+/// FORMA AI - Workout Page
 /// ============================================================
 
 class WorkoutPage extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final VoidCallback? onThemeChanged;
 
-  const WorkoutPage({
-    super.key,
-    this.onLocaleChanged,
-    this.onThemeChanged,
-  });
+  const WorkoutPage({super.key, this.onLocaleChanged, this.onThemeChanged});
 
   @override
   State<WorkoutPage> createState() => _WorkoutPageState();
@@ -72,9 +67,16 @@ class _WorkoutPageState extends State<WorkoutPage> {
       .map((item) => item.toUiMap(active: false))
       .toList(growable: true);
 
+  List<ExerciseItem> _exerciseItems = const <ExerciseItem>[];
   String _exerciseSource = 'built-in';
   String _trainingLocation = 'gym';
   Map<String, dynamic>? _lastResult;
+  FitnessPlan? _plan;
+  int _selectedWeekday = DateTime.now().weekday;
+  bool _loading = true;
+  bool _changingLocation = false;
+
+  bool get _isHome => _trainingLocation == 'home';
 
   @override
   void initState() {
@@ -84,65 +86,92 @@ class _WorkoutPageState extends State<WorkoutPage> {
     _loadLastResult();
   }
 
-  /// The plan returned by the model is the first source. If it does not carry
-  /// exercises, ask the backend for the matching Home or Gym exercise catalogue.
+  /// Home: the 16 CV exercises from the backend catalogue (verified
+  /// bundled fallback), each with its tutorial video and AI camera.
+  /// Gym: the model plan placed on real weekdays — schedule table, videos,
+  /// and deliberately no camera/Vision.
   Future<void> _loadExercises() async {
-    var location = await ApiService.cachedTrainingLocation();
-    final planMap = await ApiService.ensurePlan();
-
-    final planLoc =
+    final location = await ApiService.cachedTrainingLocation();
+    var planMap = await ApiService.ensurePlan();
+    final planLocation =
         planMap?['training_location']?.toString().toLowerCase() ??
         (planMap?['assessment'] is Map
             ? (planMap!['assessment'] as Map)['training_location']
                   ?.toString()
                   .toLowerCase()
             : null);
-    if (planLoc == 'home' || planLoc == 'gym') {
-      location = planLoc!;
+    if (planMap != null &&
+        (planLocation == 'home' || planLocation == 'gym') &&
+        planLocation != location) {
+      planMap = await ApiService.ensurePlan(force: true) ?? planMap;
     }
+    final plan = planMap == null ? null : FitnessPlan.fromMap(planMap);
 
-    var items = planMap == null
-        ? <ExerciseItem>[]
-        : FitnessPlan.fromMap(planMap).exercises;
-    var source = location == 'home' ? 'home model plan' : 'gym model plan';
-
-    if (items.isEmpty) {
-      if (location == 'home') {
-        final homeResult = await ApiService.fetchHomeExercises();
-        if (homeResult.success && homeResult.data != null) {
-          items = FitnessPlan.parseExercises(homeResult.data);
-          if (items.isNotEmpty) source = 'home catalog';
-        }
-      }
-      if (items.isEmpty) {
-        final result = await ApiService.fetchExercises();
-        if (result.success && result.data != null) {
-          items = FitnessPlan.parseExercises(result.data);
-          if (items.isNotEmpty) {
-            source = location == 'home' ? 'home backend' : 'gym backend';
-          }
-        }
-      }
-    }
-
-    if (items.isEmpty) {
-      items = FitnessPlan.defaultExercises;
-      source = 'built-in';
+    List<ExerciseItem> items;
+    String source;
+    if (location == 'home') {
+      final result = await ApiService.fetchExercises();
+      final backend = result.success && result.data != null
+          ? FitnessPlan.parseExercises(result.data)
+          : <ExerciseItem>[];
+      items = FitnessPlan.mergeWithBundledCatalog(backend);
+      source = backend.isEmpty
+          ? 'bundled catalogue (offline)'
+          : 'backend catalogue';
+    } else {
+      final session = plan == null
+          ? null
+          : FitnessPlan.sessionForWeekday(plan.days, _selectedWeekday);
+      items = session?.exercises ?? const <ExerciseItem>[];
+      source = plan == null
+          ? 'no plan yet'
+          : session == null
+          ? 'rest day'
+          : 'gym plan';
     }
 
     if (!mounted) return;
-
     setState(() {
       _trainingLocation = location;
-      _exercises = items
-          .map((item) => item.toUiMap())
-          .toList(growable: true);
-      for (var i = 0; i < _exercises.length; i++) {
-        _exercises[i]['active'] = i == 0;
-      }
-      _selectedExercise = 0;
+      _plan = plan;
+      _loading = false;
       _exerciseSource = source;
+      _setExercises(items);
     });
+  }
+
+  void _setExercises(List<ExerciseItem> items) {
+    _exerciseItems = items;
+    _exercises = items.map((item) => item.toUiMap()).toList(growable: true);
+    for (var i = 0; i < _exercises.length; i++) {
+      _exercises[i]['active'] = i == 0;
+    }
+    _selectedExercise = 0;
+    _isPlaying = false;
+  }
+
+  void _selectWeekday(int weekday) {
+    setState(() {
+      _selectedWeekday = weekday;
+      final session = _plan == null
+          ? null
+          : FitnessPlan.sessionForWeekday(_plan!.days, weekday);
+      _exerciseSource = session == null ? 'rest day' : 'gym plan';
+      _setExercises(session?.exercises ?? const <ExerciseItem>[]);
+    });
+  }
+
+  Future<void> _changeLocation(String location) async {
+    if (_changingLocation || location == _trainingLocation) return;
+    setState(() {
+      _changingLocation = true;
+      _loading = true;
+    });
+    await ApiService.saveTrainingLocation(location);
+    await ApiService.ensurePlan(force: true);
+    await _loadExercises();
+    if (!mounted) return;
+    setState(() => _changingLocation = false);
   }
 
   Future<void> _loadLastResult() async {
@@ -206,22 +235,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 
   /// ==========================================================
-  /// Open Nutrition
-  /// ==========================================================
-
-  void _openNutrition() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => NutritionPage(
-          onLocaleChanged: widget.onLocaleChanged,
-          onThemeChanged: widget.onThemeChanged,
-        ),
-      ),
-    );
-  }
-
-  /// ==========================================================
   /// Show YouTube Demo Video First, Then Open Live AI Camera
   /// ==========================================================
 
@@ -242,8 +255,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     }
 
     final exercise = _exercises[idx];
-    final isArabic =
-        Localizations.localeOf(context).languageCode == 'ar';
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final name = isArabic
         ? exercise['arabicName'].toString()
         : exercise['name'].toString();
@@ -259,7 +271,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
       videoUrl: videoUrl,
       isArabic: isArabic,
       isHomeMode: _trainingLocation == 'home',
-      showStartCameraButton: true,
+      showStartCameraButton:
+          _isHome && (exercise['cvExercise']?.toString().isNotEmpty ?? false),
     );
 
     if (shouldStart == true && mounted) {
@@ -270,15 +283,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Future<void> _openLiveTracking() => _openVideoDialogAndMaybeStart();
 
   void _startLiveTrackingFor(Map<String, dynamic> exercise) {
-    final isArabic =
-        Localizations.localeOf(context).languageCode == 'ar';
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    final rawKey = exercise['cvExercise']?.toString();
-    final exerciseKey =
-        ExerciseItem.normaliseCvKey(rawKey) ??
-        ExerciseItem.inferCvKey(
-          exercise['name']?.toString() ?? '',
-        );
+    if (!_isHome) return; // Vision is Home-only.
+    final exerciseKey = ExerciseItem.normaliseCvKey(
+      exercise['cvExercise']?.toString(),
+    );
+    if (exerciseKey == null) return;
 
     Navigator.push(
       context,
@@ -300,11 +311,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final isArabic =
-        Localizations.localeOf(context).languageCode == 'ar';
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     /// ========================================================
     /// Colors
@@ -314,9 +323,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
         ? const Color(0xFF090A09)
         : const Color(0xFFF5F8F5);
 
-    final cardColor = isDark
-        ? const Color(0xFF191A19)
-        : Colors.white;
+    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
 
     final secondaryTextColor = isDark
         ? Colors.white54
@@ -326,8 +333,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
         ? const Color(0xFF2C302B)
         : const Color(0xFFDCE5DD);
 
-    final currentExercise =
-    _exercises[_selectedExercise];
+    final currentExercise = _exercises.isEmpty
+        ? null
+        : _exercises[_selectedExercise];
 
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -335,124 +343,173 @@ class _WorkoutPageState extends State<WorkoutPage> {
       /// ======================================================
       /// Bottom Navigation
       /// ======================================================
-
-      bottomNavigationBar: _WorkoutBottomNavigation(
-        isArabic: isArabic,
-        isDark: isDark,
-        selectedIndex: 1,
-        secondaryTextColor: secondaryTextColor,
-
-        /// Home
-        onHomePressed: _openDashboard,
-
-        /// Train
-        /// الصفحة الحالية بالفعل هي WorkoutPage.
-        onTrainPressed: () {},
-
-        /// Nutrition
-        onNutritionPressed: _openNutrition,
-
-        /// Store
-        onStorePressed: () {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (_) => StorePage(
-                onLocaleChanged: widget.onLocaleChanged,
-                onThemeChanged: widget.onThemeChanged,
-              ),
-            ),
-          );
-        },
-
-        /// Profile
-        onProfilePressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => UserInfoPage(
-                onLocaleChanged: widget.onLocaleChanged,
-                onThemeChanged: widget.onThemeChanged,
-              ),
-            ),
-          );
-        },
+      bottomNavigationBar: FormaBottomNavBar(
+        currentIndex: FormaBottomNavBar.trainIndex,
+        onLocaleChanged: widget.onLocaleChanged,
+        onThemeChanged: widget.onThemeChanged,
+      ),
+      floatingActionButton: AiCoachFab(
+        onLocaleChanged: widget.onLocaleChanged,
+        onThemeChanged: widget.onThemeChanged,
       ),
 
       /// ======================================================
       /// Body
       /// ======================================================
-
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
 
           child: Column(
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
 
             children: [
               /// ==================================================
               /// WORKOUT PREVIEW
               /// ==================================================
 
-              _WorkoutPreview(
-                isArabic: isArabic,
-                isDark: isDark,
-
-                exerciseName: isArabic
-                    ? currentExercise['arabicName']
-                    : currentExercise['name'],
-
-                videoUrl: _resolveExerciseVideoUrl(currentExercise),
-
-                isPlaying: _isPlaying,
-
-                /// Back
-                onBackPressed: () {
-                  Navigator.pop(context);
-                },
-
-                /// Previous
-                onPreviousPressed:
-                _previousExercise,
-
-                /// Play (YouTube Demo -> AI Camera)
-                onPlayPressed: _openLiveTracking,
-
-                /// Watch Demo
-                onWatchVideoPressed: _openLiveTracking,
-
-                /// Next
-                onNextPressed:
-                _nextExercise,
-              ),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 90),
+                  child: Center(
+                    child: CircularProgressIndicator(color: neonGreen),
+                  ),
+                )
+              else if (currentExercise != null)
+                _WorkoutPreview(
+                  isArabic: isArabic,
+                  isDark: isDark,
+                  isHomeMode: _isHome,
+                  exerciseName: isArabic
+                      ? currentExercise['arabicName']
+                      : currentExercise['name'],
+                  videoUrl: _resolveExerciseVideoUrl(currentExercise),
+                  isPlaying: _isPlaying,
+                  onBackPressed: _openDashboard,
+                  onPreviousPressed: _previousExercise,
+                  onPlayPressed: _openLiveTracking,
+                  onWatchVideoPressed: _openLiveTracking,
+                  onNextPressed: _nextExercise,
+                )
+              else
+                _EmptyTrainState(
+                  isArabic: isArabic,
+                  isHomeMode: _isHome,
+                  hasPlan: _plan != null,
+                  nextSessionLabel: _plan?.nextSession == null
+                      ? null
+                      : '${_plan!.nextSession!.weekdayFullLabel(isArabic)} • ${_plan!.nextSession!.name}',
+                  onNextSession: _plan?.nextSession == null
+                      ? null
+                      : () => _selectWeekday(_plan!.nextSession!.weekday),
+                ),
 
               /// ==================================================
               /// EXERCISE QUEUE
               /// ==================================================
-
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  20,
-                  16,
-                  24,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
 
                 child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
+                    SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(
+                          value: 'home',
+                          icon: const Icon(Icons.home_rounded, size: 18),
+                          label: Text(
+                            isArabic ? 'منزل • كاميرا AI' : 'Home • AI Camera',
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: 'gym',
+                          icon: const Icon(Icons.fitness_center, size: 18),
+                          label: Text(
+                            isArabic ? 'جيم • جدول أسبوعي' : 'Gym • Schedule',
+                          ),
+                        ),
+                      ],
+                      selected: {_trainingLocation},
+                      onSelectionChanged: _changingLocation
+                          ? null
+                          : (selection) => _changeLocation(selection.first),
+                      style: SegmentedButton.styleFrom(
+                        selectedBackgroundColor: neonGreen,
+                        selectedForegroundColor: Colors.black,
+                        minimumSize: const Size.fromHeight(48),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (!_isHome)
+                      _WeeklyScheduleTable(
+                        isArabic: isArabic,
+                        isDark: isDark,
+                        cardColor: cardColor,
+                        borderColor: borderColor,
+                        secondaryTextColor: secondaryTextColor,
+                        days: _plan?.days ?? const [],
+                        selectedWeekday: _selectedWeekday,
+                        todayWeekday: DateTime.now().weekday,
+                        onSelectWeekday: _selectWeekday,
+                      )
+                    else
+                      Text(
+                        isArabic
+                            ? '١٦ تمرين بكاميرا AI وفيديو شرح لكل تمرين'
+                            : '16 exercises with AI camera tracking and a tutorial video each',
+                        style: TextStyle(
+                          color: secondaryTextColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    if (!_isHome && _exerciseItems.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () {
+                          final session = _plan == null
+                              ? null
+                              : FitnessPlan.sessionForWeekday(
+                                  _plan!.days,
+                                  _selectedWeekday,
+                                );
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => PostWorkoutReportPage(
+                                mode: 'gym',
+                                gymDayName: session?.name ?? '',
+                                gymExercises: _exerciseItems,
+                                durationMinutes: session?.minutes ?? 0,
+                                onLocaleChanged: widget.onLocaleChanged,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.assignment_turned_in_outlined),
+                        label: Text(
+                          isArabic
+                              ? 'خلصت الحصة — التقرير والتقييم'
+                              : 'Finish session — report & feedback',
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: neonGreen,
+                          foregroundColor: Colors.black,
+                          minimumSize: const Size.fromHeight(50),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+
                     // ==================================================
                     // DATA SOURCE / LAST CV RESULT
                     // ==================================================
-
                     Text(
                       isArabic
-                          ? 'التمارين من: $_exerciseSource • CV: ${_exercises[_selectedExercise]['cvExercise']}'
-                          : 'Exercises from: $_exerciseSource • CV: ${_exercises[_selectedExercise]['cvExercise']}',
+                          ? 'المصدر: $_exerciseSource${_isHome && currentExercise != null ? ' • CV: ${currentExercise['cvExercise']}' : ''}'
+                          : 'Source: $_exerciseSource${_isHome && currentExercise != null ? ' • CV: ${currentExercise['cvExercise']}' : ''}',
 
                       textDirection: isArabic
                           ? TextDirection.rtl
@@ -469,7 +526,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                       ),
                     ),
 
-                    if (_lastResult != null) ...[
+                    if (_isHome && _lastResult != null) ...[
                       const SizedBox(height: 10),
 
                       Container(
@@ -484,7 +541,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                           isArabic
                               ? 'آخر نتيجة AI: ${_lastResult!['reps'] ?? 0} تكرارات • جودة الأداء ${_lastResult!['form_score'] ?? 0}'
                               : 'Last AI session: ${_lastResult!['reps'] ?? 0} reps • '
-                              'form ${_lastResult!['form_score'] ?? 0}',
+                                    'form ${_lastResult!['form_score'] ?? 0}',
                           textDirection: isArabic
                               ? TextDirection.rtl
                               : TextDirection.ltr,
@@ -502,23 +559,24 @@ class _WorkoutPageState extends State<WorkoutPage> {
                     const SizedBox(height: 18),
 
                     Text(
-                      isArabic
-                          ? 'قائمة التمارين'
-                          : 'Exercise Queue',
+                      _isHome
+                          ? (isArabic
+                                ? 'تمارين الكاميرا (16)'
+                                : 'AI Camera Exercises (16)')
+                          : (isArabic
+                                ? 'تمارين اليوم المختار'
+                                : 'Selected Day Exercises'),
 
                       textDirection: isArabic
                           ? TextDirection.rtl
                           : TextDirection.ltr,
 
                       style: TextStyle(
-                        color: isDark
-                            ? Colors.white
-                            : const Color(0xFF111111),
+                        color: isDark ? Colors.white : const Color(0xFF111111),
 
                         fontSize: 16,
 
-                        fontWeight:
-                        FontWeight.w900,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
 
@@ -527,73 +585,49 @@ class _WorkoutPageState extends State<WorkoutPage> {
                     /// ==================================================
                     /// Exercise Items
                     /// ==================================================
+                    ...List.generate(_exercises.length, (index) {
+                      final exercise = _exercises[index];
 
-                    ...List.generate(
-                      _exercises.length,
-                          (index) {
-                        final exercise =
-                        _exercises[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
 
-                        return Padding(
-                          padding:
-                          const EdgeInsets.only(
-                            bottom: 10,
-                          ),
+                        child: _ExerciseQueueItem(
+                          number: index + 1,
 
-                          child:
-                          _ExerciseQueueItem(
-                            number: index + 1,
+                          title: isArabic
+                              ? exercise['arabicName']
+                              : exercise['name'],
 
-                            title: isArabic
-                                ? exercise[
-                            'arabicName']
-                                : exercise['name'],
+                          subtitle: _isHome
+                              ? '${isArabic ? exercise['arabicSets'] : exercise['sets']} • ${exercise['cvExercise']}'
+                              : '${isArabic ? exercise['arabicSets'] : exercise['sets']}',
 
-                            subtitle: '${isArabic
-                                ? exercise[
-                            'arabicSets']
-                                : exercise['sets']} • ${exercise['cvExercise']}',
+                          isActive: index == _selectedExercise,
 
-                            isActive:
-                            index ==
-                                _selectedExercise,
+                          isDark: isDark,
 
-                            isDark: isDark,
+                          cardColor: cardColor,
 
-                            cardColor:
-                            cardColor,
+                          borderColor: borderColor,
 
-                            borderColor:
-                            borderColor,
+                          primaryTextColor: isDark
+                              ? Colors.white
+                              : const Color(0xFF111111),
 
-                            primaryTextColor:
-                            isDark
-                                ? Colors.white
-                                : const Color(
-                              0xFF111111,
-                            ),
+                          secondaryTextColor: secondaryTextColor,
 
-                            secondaryTextColor:
-                            secondaryTextColor,
+                          isArabic: isArabic,
 
-                            isArabic:
-                            isArabic,
+                          onTap: () {
+                            _selectExercise(index);
+                          },
 
-                            onTap: () {
-                              _selectExercise(
-                                index,
-                              );
-                            },
-
-                            onWatchVideo: () {
-                              _openVideoDialogAndMaybeStart(
-                                index: index,
-                              );
-                            },
-                          ),
-                        );
-                      },
-                    ),
+                          onWatchVideo: () {
+                            _openVideoDialogAndMaybeStart(index: index);
+                          },
+                        ),
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -612,6 +646,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
 class _WorkoutPreview extends StatelessWidget {
   final bool isArabic;
   final bool isDark;
+  final bool isHomeMode;
 
   final String exerciseName;
   final String videoUrl;
@@ -627,6 +662,7 @@ class _WorkoutPreview extends StatelessWidget {
   const _WorkoutPreview({
     required this.isArabic,
     required this.isDark,
+    this.isHomeMode = false,
     required this.exerciseName,
     required this.videoUrl,
     required this.isPlaying,
@@ -644,9 +680,7 @@ class _WorkoutPreview extends StatelessWidget {
       height: 380,
       width: double.infinity,
 
-      decoration: const BoxDecoration(
-        color: Color(0xFF080909),
-      ),
+      decoration: const BoxDecoration(color: Color(0xFF080909)),
 
       child: Stack(
         children: [
@@ -680,7 +714,6 @@ class _WorkoutPreview extends StatelessWidget {
           /// ======================================================
           /// Dark Overlay
           /// ======================================================
-
           Positioned.fill(
             child: Container(
               decoration: const BoxDecoration(
@@ -691,11 +724,9 @@ class _WorkoutPreview extends StatelessWidget {
                     Color(0xF0000000),
                   ],
 
-                  begin:
-                  Alignment.topCenter,
+                  begin: Alignment.topCenter,
 
-                  end:
-                  Alignment.bottomCenter,
+                  end: Alignment.bottomCenter,
                 ),
               ),
             ),
@@ -705,16 +736,9 @@ class _WorkoutPreview extends StatelessWidget {
           /// Fake AI Skeleton
           /// ======================================================
 
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _PosePainter(),
-            ),
-          ),
-
           /// ======================================================
           /// Back Button
           /// ======================================================
-
           Positioned(
             top: 14,
             left: 16,
@@ -726,21 +750,12 @@ class _WorkoutPreview extends StatelessWidget {
                 width: 38,
                 height: 38,
 
-                decoration:
-                BoxDecoration(
-                  color:
-                  Colors.black.withValues(
-                    alpha: 0.45,
-                  ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.45),
 
-                  borderRadius:
-                  BorderRadius.circular(
-                    12,
-                  ),
+                  borderRadius: BorderRadius.circular(12),
 
-                  border: Border.all(
-                    color: Colors.white12,
-                  ),
+                  border: Border.all(color: Colors.white12),
                 ),
 
                 child: const Icon(
@@ -755,7 +770,6 @@ class _WorkoutPreview extends StatelessWidget {
           /// ======================================================
           /// AI Detection
           /// ======================================================
-
           Positioned(
             top: 48,
             left: 16,
@@ -771,9 +785,9 @@ class _WorkoutPreview extends StatelessWidget {
                 Flexible(
                   flex: 2,
                   child: _TopBadge(
-                    text: isArabic
-                        ? 'اكتشاف AI يعمل'
-                        : 'AI DETECTION ON',
+                    text: isHomeMode
+                        ? (isArabic ? 'كاميرا AI • منزل' : 'AI CAMERA • HOME')
+                        : (isArabic ? 'فيديو شرح • جيم' : 'VIDEO GUIDE • GYM'),
                     color: neonGreen,
                     fill: true,
                   ),
@@ -797,180 +811,8 @@ class _WorkoutPreview extends StatelessWidget {
           ),
 
           /// ======================================================
-          /// Reps
-          /// ======================================================
-
-          Positioned(
-            left: 16,
-            top: 152,
-
-            child: Container(
-              width: 73,
-              height: 86,
-
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 8,
-              ),
-
-              decoration:
-              BoxDecoration(
-                color:
-                Colors.black.withValues(
-                  alpha: 0.48,
-                ),
-
-                borderRadius:
-                BorderRadius.circular(18),
-
-                border: Border.all(
-                  color: Colors.white12,
-                ),
-              ),
-
-              child: Column(
-                mainAxisSize:
-                MainAxisSize.min,
-
-                mainAxisAlignment:
-                MainAxisAlignment.center,
-
-                children: [
-                  RichText(
-                    textDirection:
-                    TextDirection.ltr,
-
-                    text: const TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '7',
-
-                          style: TextStyle(
-                            color:
-                            Colors.white,
-
-                            fontSize: 27,
-
-                            fontWeight:
-                            FontWeight.w900,
-                          ),
-                        ),
-
-                        TextSpan(
-                          text: '/10',
-
-                          style: TextStyle(
-                            color:
-                            Colors.white54,
-
-                            fontSize: 13,
-
-                            fontWeight:
-                            FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  Text(
-                    isArabic
-                        ? 'تكرارات'
-                        : 'Reps',
-
-                    style:
-                    const TextStyle(
-                      color:
-                      Colors.white38,
-
-                      fontSize: 9,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          /// ======================================================
-          /// Form Score
-          /// ======================================================
-
-          Positioned(
-            right: 16,
-            top: 152,
-
-            child: Container(
-              width: 88,
-              height: 86,
-
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 8,
-              ),
-
-              decoration:
-              BoxDecoration(
-                color:
-                Colors.black.withValues(
-                  alpha: 0.48,
-                ),
-
-                borderRadius:
-                BorderRadius.circular(18),
-
-                border: Border.all(
-                  color:
-                  neonGreen.withValues(
-                    alpha: 0.55,
-                  ),
-                ),
-              ),
-
-              child: Column(
-                mainAxisSize:
-                MainAxisSize.min,
-
-                mainAxisAlignment:
-                MainAxisAlignment.center,
-
-                children: [
-                  const Text(
-                    '92',
-
-                    style: TextStyle(
-                      color: neonGreen,
-
-                      fontSize: 27,
-
-                      fontWeight:
-                      FontWeight.w900,
-                    ),
-                  ),
-
-                  Text(
-                    isArabic
-                        ? 'جودة الأداء'
-                        : 'Form Score',
-
-                    style:
-                    const TextStyle(
-                      color:
-                      Colors.white38,
-
-                      fontSize: 9,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          /// ======================================================
           /// Controls
           /// ======================================================
-
           Positioned(
             bottom: 18,
             left: 16,
@@ -1004,9 +846,7 @@ class _WorkoutPreview extends StatelessWidget {
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            isArabic
-                                ? 'فيديو التمرين'
-                                : 'Watch Demo Video',
+                            isArabic ? 'فيديو التمرين' : 'Watch Demo Video',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1024,16 +864,13 @@ class _WorkoutPreview extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
 
                   children: [
                     _ControlButton(
-                      icon:
-                      Icons.skip_previous,
+                      icon: Icons.skip_previous,
 
-                      onTap:
-                      onPreviousPressed,
+                      onTap: onPreviousPressed,
                     ),
 
                     const SizedBox(width: 12),
@@ -1045,21 +882,14 @@ class _WorkoutPreview extends StatelessWidget {
                         width: 60,
                         height: 60,
 
-                        decoration:
-                        BoxDecoration(
+                        decoration: BoxDecoration(
                           color: neonGreen,
 
-                          borderRadius:
-                          BorderRadius.circular(
-                            18,
-                          ),
+                          borderRadius: BorderRadius.circular(18),
 
                           boxShadow: [
                             BoxShadow(
-                              color: neonGreen
-                                  .withValues(
-                                alpha: 0.25,
-                              ),
+                              color: neonGreen.withValues(alpha: 0.25),
 
                               blurRadius: 20,
                             ),
@@ -1067,9 +897,9 @@ class _WorkoutPreview extends StatelessWidget {
                         ),
 
                         child: Icon(
-                          isPlaying
-                              ? Icons.pause
-                              : Icons.play_arrow,
+                          isHomeMode
+                              ? Icons.videocam_rounded
+                              : Icons.play_arrow_rounded,
 
                           color: Colors.black,
 
@@ -1080,12 +910,7 @@ class _WorkoutPreview extends StatelessWidget {
 
                     const SizedBox(width: 12),
 
-                    _ControlButton(
-                      icon: Icons.skip_next,
-
-                      onTap:
-                      onNextPressed,
-                    ),
+                    _ControlButton(icon: Icons.skip_next, onTap: onNextPressed),
                   ],
                 ),
               ],
@@ -1121,25 +946,14 @@ class _TopBadge extends StatelessWidget {
     return Container(
       width: fill ? double.infinity : null,
 
-      padding:
-      const EdgeInsets.symmetric(
-        horizontal: 15,
-        vertical: 11,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
 
-      decoration:
-      BoxDecoration(
-        color:
-        Colors.black.withValues(
-          alpha: 0.52,
-        ),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.52),
 
-        borderRadius:
-        BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(18),
 
-        border: Border.all(
-          color: Colors.white12,
-        ),
+        border: Border.all(color: Colors.white12),
       ),
 
       child: Text(
@@ -1171,10 +985,7 @@ class _ControlButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
-  const _ControlButton({
-    required this.icon,
-    required this.onTap,
-  });
+  const _ControlButton({required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -1185,26 +996,15 @@ class _ControlButton extends StatelessWidget {
         width: 45,
         height: 45,
 
-        decoration:
-        BoxDecoration(
-          color:
-          Colors.white.withValues(
-            alpha: 0.10,
-          ),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.10),
 
-          borderRadius:
-          BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(13),
 
-          border: Border.all(
-            color: Colors.white12,
-          ),
+          border: Border.all(color: Colors.white12),
         ),
 
-        child: Icon(
-          icon,
-          color: Colors.white,
-          size: 20,
-        ),
+        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }
@@ -1214,212 +1014,7 @@ class _ControlButton extends StatelessWidget {
 /// Pose Painter
 /// ============================================================
 
-class _PosePainter extends CustomPainter {
-  @override
-  void paint(
-      Canvas canvas,
-      Size size,
-      ) {
-    final paint = Paint()
-      ..color = neonGreen
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-
-    final pointPaint = Paint()
-      ..color = neonGreen
-      ..style = PaintingStyle.fill;
-
-    final centerX =
-        size.width / 2;
-
-    /// Head
-    canvas.drawCircle(
-      Offset(
-        centerX,
-        78,
-      ),
-      18,
-      paint,
-    );
-
-    /// Body
-    final shoulder = Offset(
-      centerX,
-      118,
-    );
-
-    final hip = Offset(
-      centerX,
-      208,
-    );
-
-    canvas.drawLine(
-      shoulder,
-      hip,
-      paint,
-    );
-
-    /// Left Arm
-    final leftShoulder =
-    Offset(
-      centerX - 1,
-      118,
-    );
-
-    final leftElbow =
-    Offset(
-      centerX - 47,
-      148,
-    );
-
-    final leftHand =
-    Offset(
-      centerX - 72,
-      220,
-    );
-
-    canvas.drawLine(
-      leftShoulder,
-      leftElbow,
-      paint,
-    );
-
-    canvas.drawLine(
-      leftElbow,
-      leftHand,
-      paint,
-    );
-
-    /// Right Arm
-    final rightShoulder =
-    Offset(
-      centerX + 1,
-      118,
-    );
-
-    final rightElbow =
-    Offset(
-      centerX + 47,
-      148,
-    );
-
-    final rightHand =
-    Offset(
-      centerX + 72,
-      220,
-    );
-
-    canvas.drawLine(
-      rightShoulder,
-      rightElbow,
-      paint,
-    );
-
-    canvas.drawLine(
-      rightElbow,
-      rightHand,
-      paint,
-    );
-
-    /// Left Leg
-    final leftHip =
-    Offset(
-      centerX - 4,
-      208,
-    );
-
-    final leftKnee =
-    Offset(
-      centerX - 41,
-      294,
-    );
-
-    final leftFoot =
-    Offset(
-      centerX - 48,
-      350,
-    );
-
-    canvas.drawLine(
-      leftHip,
-      leftKnee,
-      paint,
-    );
-
-    canvas.drawLine(
-      leftKnee,
-      leftFoot,
-      paint,
-    );
-
-    /// Right Leg
-    final rightHip =
-    Offset(
-      centerX + 4,
-      208,
-    );
-
-    final rightKnee =
-    Offset(
-      centerX + 40,
-      294,
-    );
-
-    final rightFoot =
-    Offset(
-      centerX + 47,
-      350,
-    );
-
-    canvas.drawLine(
-      rightHip,
-      rightKnee,
-      paint,
-    );
-
-    canvas.drawLine(
-      rightKnee,
-      rightFoot,
-      paint,
-    );
-
-    /// Joint Points
-    final points = [
-      shoulder,
-      hip,
-      leftElbow,
-      rightElbow,
-      leftHand,
-      rightHand,
-      leftKnee,
-      rightKnee,
-      leftFoot,
-      rightFoot,
-    ];
-
-    for (final point in points) {
-      canvas.drawCircle(
-        point,
-        4,
-        pointPaint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(
-      covariant CustomPainter oldDelegate,
-      ) {
-    return false;
-  }
-}
-
-/// ============================================================
-/// Exercise Queue Item
-/// ============================================================
-
-class _ExerciseQueueItem
-    extends StatelessWidget {
+class _ExerciseQueueItem extends StatelessWidget {
   final int number;
 
   final String title;
@@ -1459,42 +1054,24 @@ class _ExerciseQueueItem
       onTap: onTap,
 
       child: AnimatedContainer(
-        duration:
-        const Duration(
-          milliseconds: 180,
-        ),
+        duration: const Duration(milliseconds: 180),
 
-        constraints:
-        const BoxConstraints(
-          minHeight: 72,
-        ),
+        constraints: const BoxConstraints(minHeight: 72),
 
-        padding:
-        const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
 
-        decoration:
-        BoxDecoration(
+        decoration: BoxDecoration(
           color: isActive
               ? isDark
-              ? const Color(
-            0xFF16220F,
-          )
-              : const Color(
-            0xFFF0F8EA,
-          )
+                    ? const Color(0xFF16220F)
+                    : const Color(0xFFF0F8EA)
               : cardColor,
 
-          borderRadius:
-          BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(18),
 
           border: Border.all(
             color: isActive
-                ? neonGreen.withValues(
-              alpha: 0.45,
-            )
+                ? neonGreen.withValues(alpha: 0.45)
                 : Colors.transparent,
 
             width: 1,
@@ -1508,24 +1085,14 @@ class _ExerciseQueueItem
               width: 39,
               height: 39,
 
-              decoration:
-              BoxDecoration(
+              decoration: BoxDecoration(
                 color: isActive
-                    ? const Color(
-                  0xFF214718,
-                )
+                    ? const Color(0xFF214718)
                     : isDark
-                    ? const Color(
-                  0xFF242524,
-                )
-                    : const Color(
-                  0xFFE5EAE5,
-                ),
+                    ? const Color(0xFF242524)
+                    : const Color(0xFFE5EAE5),
 
-                borderRadius:
-                BorderRadius.circular(
-                  11,
-                ),
+                borderRadius: BorderRadius.circular(11),
               ),
 
               child: Center(
@@ -1533,14 +1100,11 @@ class _ExerciseQueueItem
                   '$number',
 
                   style: TextStyle(
-                    color: isActive
-                        ? neonGreen
-                        : secondaryTextColor,
+                    color: isActive ? neonGreen : secondaryTextColor,
 
                     fontSize: 13,
 
-                    fontWeight:
-                    FontWeight.w900,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
@@ -1551,14 +1115,11 @@ class _ExerciseQueueItem
             /// Text
             Expanded(
               child: Column(
-                mainAxisSize:
-                MainAxisSize.min,
+                mainAxisSize: MainAxisSize.min,
 
-                mainAxisAlignment:
-                MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
 
-                crossAxisAlignment:
-                CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
 
                 children: [
                   Text(
@@ -1570,18 +1131,14 @@ class _ExerciseQueueItem
 
                     maxLines: 2,
 
-                    overflow:
-                    TextOverflow.ellipsis,
+                    overflow: TextOverflow.ellipsis,
 
                     style: TextStyle(
-                      color: isActive
-                          ? primaryTextColor
-                          : secondaryTextColor,
+                      color: isActive ? primaryTextColor : secondaryTextColor,
 
                       fontSize: 14,
 
-                      fontWeight:
-                      FontWeight.w900,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
 
@@ -1590,20 +1147,13 @@ class _ExerciseQueueItem
                   Text(
                     subtitle,
 
-                    textDirection:
-                    TextDirection.ltr,
+                    textDirection: TextDirection.ltr,
 
                     maxLines: 2,
 
-                    overflow:
-                    TextOverflow.ellipsis,
+                    overflow: TextOverflow.ellipsis,
 
-                    style: TextStyle(
-                      color:
-                      secondaryTextColor,
-
-                      fontSize: 10,
-                    ),
+                    style: TextStyle(color: secondaryTextColor, fontSize: 10),
                   ),
                 ],
               ),
@@ -1625,35 +1175,26 @@ class _ExerciseQueueItem
             /// Active
             if (isActive)
               Container(
-                padding:
-                const EdgeInsets.symmetric(
+                padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 7,
                 ),
 
-                decoration:
-                BoxDecoration(
+                decoration: BoxDecoration(
                   color: neonGreen,
 
-                  borderRadius:
-                  BorderRadius.circular(
-                    10,
-                  ),
+                  borderRadius: BorderRadius.circular(10),
                 ),
 
                 child: Text(
-                  isArabic
-                      ? 'نشط'
-                      : 'Active',
+                  isArabic ? 'نشط' : 'Active',
 
-                  style:
-                  const TextStyle(
+                  style: const TextStyle(
                     color: Colors.black,
 
                     fontSize: 10,
 
-                    fontWeight:
-                    FontWeight.w900,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
@@ -1666,213 +1207,242 @@ class _ExerciseQueueItem
 
 /// ============================================================
 /// Workout Bottom Navigation
-/// ============================================================
 
-class _WorkoutBottomNavigation
-    extends StatelessWidget {
+/// Weekly Gym schedule: Saturday-first table, today highlighted, rest days
+/// explicit, tap a day to see its session. No Vision anywhere here.
+class _WeeklyScheduleTable extends StatelessWidget {
   final bool isArabic;
   final bool isDark;
-
-  final int selectedIndex;
-
+  final Color cardColor;
+  final Color borderColor;
   final Color secondaryTextColor;
+  final List<WorkoutDay> days;
+  final int selectedWeekday;
+  final int todayWeekday;
+  final ValueChanged<int> onSelectWeekday;
 
-  final VoidCallback onHomePressed;
-  final VoidCallback onTrainPressed;
-  final VoidCallback onNutritionPressed;
-  final VoidCallback onStorePressed;
-  final VoidCallback onProfilePressed;
-
-  const _WorkoutBottomNavigation({
+  const _WeeklyScheduleTable({
     required this.isArabic,
     required this.isDark,
-    required this.selectedIndex,
+    required this.cardColor,
+    required this.borderColor,
     required this.secondaryTextColor,
-    required this.onHomePressed,
-    required this.onTrainPressed,
-    required this.onNutritionPressed,
-    required this.onStorePressed,
-    required this.onProfilePressed,
+    required this.days,
+    required this.selectedWeekday,
+    required this.todayWeekday,
+    required this.onSelectWeekday,
   });
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      (
-      Icons.home_outlined,
-      Icons.home,
-      'Home',
-      'الرئيسية',
-      onHomePressed,
-      ),
-      (
-      Icons.fitness_center_outlined,
-      Icons.fitness_center,
-      'Train',
-      'التمرين',
-      onTrainPressed,
-      ),
-      (
-      Icons.restaurant_outlined,
-      Icons.restaurant,
-      'Nutrition',
-      'التغذية',
-      onNutritionPressed,
-      ),
-      (
-      Icons.shopping_bag_outlined,
-      Icons.shopping_bag,
-      'Store',
-      'المتجر',
-      onStorePressed,
-      ),
-      (
-      Icons.person_outline,
-      Icons.person,
-      'Profile',
-      'الحساب',
-      onProfilePressed,
-      ),
-    ];
-
+    const weekOrder = [6, 7, 1, 2, 3, 4, 5];
+    final primaryText = isDark ? Colors.white : const Color(0xFF111111);
     return Container(
-      decoration:
-      BoxDecoration(
-        color: isDark
-            ? const Color(0xFF0B0C0B)
-            : Colors.white,
-
-        border:
-        Border(
-          top:
-          BorderSide(
-            color: isDark
-                ? const Color(
-              0xFF222322,
-            )
-                : const Color(
-              0xFFDCE4DD,
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isArabic ? 'الجدول الأسبوعي' : 'Weekly Schedule',
+            style: TextStyle(
+              color: primaryText,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
             ),
           ),
-        ),
-      ),
-
-      child: SafeArea(
-        child: Padding(
-          padding:
-          const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 7,
+          const SizedBox(height: 4),
+          Text(
+            isArabic
+                ? 'اضغط أي يوم عشان تشوف تمرينه وفيديوهاته.'
+                : 'Tap any day to see its session and videos.',
+            style: TextStyle(color: secondaryTextColor, fontSize: 12),
           ),
-
-          child: Row(
-            mainAxisAlignment:
-            MainAxisAlignment.spaceAround,
-
-            children:
-            List.generate(
-              items.length,
-                  (index) {
-                final selected =
-                    selectedIndex ==
-                        index;
-
-                final item =
-                items[index];
-
-                return Expanded(
-                  child:
-                  GestureDetector(
-                    onTap:
-                    item.$5,
-
-                    child: Column(
-                      mainAxisSize:
-                      MainAxisSize.min,
-
-                      children: [
-                        Icon(
-                          selected
-                              ? item.$2
-                              : item.$1,
-
-                          color: selected
-                              ? neonGreen
-                              : secondaryTextColor,
-
-                          size: 22,
+          const SizedBox(height: 14),
+          for (final weekday in weekOrder) ...[
+            Builder(
+              builder: (context) {
+                final session = FitnessPlan.sessionForWeekday(days, weekday);
+                final selected = weekday == selectedWeekday;
+                final isToday = weekday == todayWeekday;
+                final labelDay = WorkoutDay(
+                  name: session?.name ?? '',
+                  weekday: weekday,
+                  exercises: session?.exercises ?? const [],
+                );
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: InkWell(
+                    onTap: () => onSelectWeekday(weekday),
+                    borderRadius: BorderRadius.circular(16),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? neonGreen.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: selected ? neonGreen : borderColor,
+                          width: selected ? 1.4 : 1,
                         ),
-
-                        const SizedBox(
-                          height: 4,
-                        ),
-
-                        Text(
-                          isArabic
-                              ? item.$4
-                              : item.$3,
-
-                          textDirection:
-                          isArabic
-                              ? TextDirection
-                              .rtl
-                              : TextDirection
-                              .ltr,
-
-                          style:
-                          TextStyle(
-                            color: selected
-                                ? neonGreen
-                                : secondaryTextColor,
-
-                            fontSize: 9,
-
-                            fontWeight:
-                            selected
-                                ? FontWeight
-                                .w800
-                                : FontWeight
-                                .w500,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 86,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  labelDay.weekdayLabel(isArabic),
+                                  style: TextStyle(
+                                    color: selected ? neonGreen : primaryText,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                if (isToday)
+                                  Text(
+                                    isArabic ? 'النهارده' : 'Today',
+                                    style: const TextStyle(
+                                      color: neonGreen,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-
-                        const SizedBox(
-                          height: 3,
-                        ),
-
-                        AnimatedContainer(
-                          duration:
-                          const Duration(
-                            milliseconds:
-                            200,
+                          Expanded(
+                            child: Text(
+                              session == null
+                                  ? (isArabic ? 'راحة' : 'Rest')
+                                  : session.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: session == null
+                                    ? secondaryTextColor
+                                    : primaryText,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
-
-                          width: selected
-                              ? 4
-                              : 0,
-
-                          height: selected
-                              ? 4
-                              : 0,
-
-                          decoration:
-                          const BoxDecoration(
-                            color:
-                            neonGreen,
-
-                            shape:
-                            BoxShape
-                                .circle,
+                          Text(
+                            session == null
+                                ? '—'
+                                : isArabic
+                                ? '${session.exercises.length} تمارين'
+                                : '${session.exercises.length} exercises',
+                            style: TextStyle(
+                              color: secondaryTextColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );
               },
             ),
-          ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyTrainState extends StatelessWidget {
+  final bool isArabic;
+  final bool isHomeMode;
+  final bool hasPlan;
+  final String? nextSessionLabel;
+  final VoidCallback? onNextSession;
+
+  const _EmptyTrainState({
+    required this.isArabic,
+    required this.isHomeMode,
+    required this.hasPlan,
+    this.nextSessionLabel,
+    this.onNextSession,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final title = !hasPlan
+        ? (isArabic ? 'لسه مفيش خطة' : 'No plan yet')
+        : (isArabic ? 'يوم راحة' : 'Rest day');
+    final body = !hasPlan
+        ? (isArabic
+              ? 'كمّل بياناتك وولّد الخطة عشان الجدول يظهر هنا.'
+              : 'Complete your profile and generate a plan to see the schedule here.')
+        : (isArabic
+              ? 'مفيش تمرين في اليوم ده. الراحة جزء من الخطة.'
+              : 'No session this day. Rest is part of the plan.');
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF16351F), Color(0xFF07100D)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            hasPlan ? Icons.bedtime_rounded : Icons.fitness_center,
+            color: neonGreen,
+            size: 34,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            style: const TextStyle(color: Colors.white70, height: 1.45),
+          ),
+          if (nextSessionLabel != null && onNextSession != null) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onNextSession,
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: Text(
+                isArabic
+                    ? 'التمرين الجاي: $nextSessionLabel'
+                    : 'Next: $nextSessionLabel',
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: neonGreen,
+                foregroundColor: Colors.black,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

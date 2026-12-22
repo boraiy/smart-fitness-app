@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../app_translation.dart';
 import '../services/api_service.dart';
 import 'dashboard_page.dart';
+import 'login_page.dart';
+import 'register_page.dart';
 import 'user_info.dart';
 
 // ============================================================
-// FIT PRO - Splash Page
+// FORMA AI - Splash Page
 // ============================================================
 
 class SplashPage extends StatefulWidget {
@@ -24,7 +26,7 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> {
-  static const Color neonGreen = Color(0xFF7CFF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   @override
   void initState() {
@@ -32,25 +34,79 @@ class _SplashPageState extends State<SplashPage> {
     _checkExistingSession();
   }
 
-  Future<void> _checkExistingSession() async {
-    final saved = await ApiService.isOnboardingComplete();
-    final profile = await ApiService.cachedProfile();
-    if (!mounted) return;
+  bool _checkingSession = true;
 
-    if (saved && profile != null) {
-      await ApiService.ensurePlan();
+  /// Returning user with a real JWT: refresh the profile from the backend,
+  /// then route to onboarding or the dashboard. Everyone else stays here
+  /// and chooses Login or Register — there is no forced guest mode.
+  Future<void> _checkExistingSession() async {
+    try {
+      if (!await ApiService.hasRealSession()) return;
+      final userId = await ApiService.userId();
+      if (userId == null) return;
+
+      final result = await ApiService.fetchProfile(userId);
       if (!mounted) return;
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DashboardPage(
-            onLocaleChanged: widget.onLocaleChanged,
-            onThemeChanged: widget.onThemeChanged,
+      final needsOnboarding = result.success
+          ? !ApiService.profileHasMeasurements(
+              Map<String, dynamic>.from(result.data as Map),
+            )
+          : await ApiService.needsOnboarding();
+      if (!mounted) return;
+
+      if (needsOnboarding) {
+        final fullName = await ApiService.fullName();
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => UserInfoPage(
+              userId: userId,
+              fullName: fullName,
+              onLocaleChanged: widget.onLocaleChanged,
+              onThemeChanged: widget.onThemeChanged,
+            ),
           ),
-        ),
-      );
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DashboardPage(
+              onLocaleChanged: widget.onLocaleChanged,
+              onThemeChanged: widget.onThemeChanged,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingSession = false);
     }
+  }
+
+  void _openLogin() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LoginPage(
+          onLocaleChanged: widget.onLocaleChanged,
+          onThemeChanged: widget.onThemeChanged,
+        ),
+      ),
+    );
+  }
+
+  void _openRegister() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RegisterPage(
+          onLocaleChanged: widget.onLocaleChanged,
+          onThemeChanged: widget.onThemeChanged,
+        ),
+      ),
+    );
   }
 
   @override
@@ -128,7 +184,7 @@ class _SplashPageState extends State<SplashPage> {
                     child: Row(
                       children: [
                         Text(
-                          'FIT PRO',
+                          'FORMA AI',
                           style: TextStyle(
                             color: primaryTextColor,
                             fontSize: 26,
@@ -142,7 +198,9 @@ class _SplashPageState extends State<SplashPage> {
                           height: 42,
                           decoration: BoxDecoration(
                             color: isDark
-                                ? const Color(0xFF07130F).withValues(alpha: 0.90)
+                                ? const Color(
+                                    0xFF07130F,
+                                  ).withValues(alpha: 0.90)
                                 : Colors.white.withValues(alpha: 0.90),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
@@ -244,69 +302,86 @@ class _SplashPageState extends State<SplashPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 66,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final saved = await ApiService.isOnboardingComplete();
-                        final profile = await ApiService.cachedProfile();
-
-                        if (!context.mounted) return;
-
-                        if (saved && profile != null) {
-                          await ApiService.ensurePlan();
-
-                          if (!context.mounted) return;
-
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => DashboardPage(
-                                onLocaleChanged: widget.onLocaleChanged,
-                                onThemeChanged: widget.onThemeChanged,
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) {
-                              return UserInfoPage(
-                                userId: ApiService.guestUserId,
-                                fullName: 'Guest Athlete',
-                                onLocaleChanged: widget.onLocaleChanged,
-                                onThemeChanged: widget.onThemeChanged,
-                              );
-                            },
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: neonGreen,
-                        foregroundColor: Colors.black,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
-                        ),
+                  if (_checkingSession)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 18),
+                      child: Center(
+                        child: CircularProgressIndicator(color: neonGreen),
                       ),
-                      child: Text(
-                        t.getStarted,
-                        textDirection: _getTextDirection(context),
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                    )
+                  else ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 62,
+                      child: ElevatedButton.icon(
+                        onPressed: _openLogin,
+                        icon: const Icon(Icons.login_rounded),
+                        label: Text(
+                          Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'تسجيل الدخول'
+                              : 'Sign in',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: neonGreen,
+                          foregroundColor: Colors.black,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 58,
+                      child: OutlinedButton.icon(
+                        onPressed: _openRegister,
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        label: Text(
+                          Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'إنشاء حساب جديد'
+                              : 'Create account',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: primaryTextColor,
+                          backgroundColor: backgroundColor.withValues(
+                            alpha: 0.55,
+                          ),
+                          side: BorderSide(
+                            color: neonGreen.withValues(alpha: 0.65),
+                            width: 1.4,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Text(
+                    Localizations.localeOf(context).languageCode == 'ar'
+                        ? 'مشروع تخرج 2025–2026 • إشراف د. نهال طارق حسن'
+                        : 'Graduation Project 2025–2026 • Supervised by Dr. Nehal Tarek Hassan',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: secondaryTextColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
                   GestureDetector(
-                    onTap: () =>
-                        ApiService.showServerSettingsDialog(context),
+                    onTap: () => ApiService.showServerSettingsDialog(context),
                     child: SizedBox(
                       width: double.infinity,
                       child: Row(
@@ -320,7 +395,10 @@ class _SplashPageState extends State<SplashPage> {
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              'Backend server settings  •  ${ApiService.baseUrl}',
+                              Localizations.localeOf(context).languageCode ==
+                                      'ar'
+                                  ? 'رابط السيرفر  •  ${ApiService.baseUrl}'
+                                  : 'Server URL  •  ${ApiService.baseUrl}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
@@ -443,7 +521,7 @@ class _LanguageItem extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: selected ? const Color(0xFF7CFF00) : Colors.transparent,
+        color: selected ? const Color(0xFF86FF3C) : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(

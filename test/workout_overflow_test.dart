@@ -9,14 +9,14 @@ import 'package:fit_pro/pages/workout_page.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('workout screen does not overflow on a small phone',
-      (WidgetTester tester) async {
-    final longName =
-        'Inline Dumbbell Shoulder Press With A Very Long Name';
-    final longArabicName =
-        'ضغط كتف بالدمبل باسم طويل جدا جدا جدا جدا جدا';
+  testWidgets('workout screen does not overflow on a small phone', (
+    WidgetTester tester,
+  ) async {
+    final longName = 'Inline Dumbbell Shoulder Press With A Very Long Name';
+    final longArabicName = 'ضغط كتف بالدمبل باسم طويل جدا جدا جدا جدا جدا';
 
     SharedPreferences.setMockInitialValues({
+      'training_location': 'home',
       'recommendation_plan': jsonEncode({
         'success': true,
         'data': {

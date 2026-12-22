@@ -1,6 +1,6 @@
 # Chapter 3: Methodology
 
-> **Project under analysis:** **FIT PRO** (`fit_pro`), an AI-powered fitness application — Flutter client in `D:\Mobile-App-main`, integrated with the **Smart Fitness** FastAPI backend (`C:\Users\ASUS\Downloads\smart-fitness-backend\smart-fitness-backend`).
+> **Project under analysis:** **FORMA AI** (`fit_pro`), an AI-powered fitness application — Flutter client in `D:\Mobile-App-main`, integrated with the **Smart Fitness** FastAPI backend (`C:\Users\ASUS\Downloads\smart-fitness-backend\smart-fitness-backend`).
 > **App version:** `1.0.0+1` · **Flutter:** 3.47.1 stable (Dart 3.13.1; SDK constraint `^3.12.2`) · **Platforms:** Android, iOS, Web, Windows, macOS, Linux.
 > **Source of truth for this document:** a complete read of every file in `lib/`, `test/`, `android/`, `ios/`, `web/`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.metadata`, `.flutter-plugins-dependencies`, plus the backend contract files (`app/recommendation/schemas.py`, `app/routers/recommendation.py`, `app/routers/live_cv.py`, `app/main.py`). Verified empirically with `flutter analyze` (**No issues found**) and `flutter test` (**17/17 tests passed**).
 
@@ -10,7 +10,7 @@
 
 ### 3.1.1 Research type and objective
 
-This project is an **applied software-engineering research/development study**: the design, implementation, and empirical verification of a cross-platform **AI-powered fitness mobile application** ("FIT PRO"). The research question the artifact answers is: *can a Flutter client reliably consume a real ML-based fitness recommendation backend (personalized nutrition + adaptive workouts + progression prediction) and a real-time computer-vision pose tracker, while remaining responsive, bilingual, themeable, and offline-resilient?*
+This project is an **applied software-engineering research/development study**: the design, implementation, and empirical verification of a cross-platform **AI-powered fitness mobile application** ("FORMA AI"). The research question the artifact answers is: *can a Flutter client reliably consume a real ML-based fitness recommendation backend (personalized nutrition + adaptive workouts + progression prediction) and a real-time computer-vision pose tracker, while remaining responsive, bilingual, themeable, and offline-resilient?*
 
 The methodology combines:
 
@@ -115,14 +115,14 @@ The app triggers, but does not implement, the backend's own staged model. The ba
 
 ### 3.3.1 Functional requirements (FR) — as implemented and verified
 
-**App shell (`main.dart`, `FitProApp`)**
-- FR-01 App initializes bindings; `ApiService.init()` → `detectBestBaseUrl()` → `ensureGuestSession()`; locks orientation to **portraitUp**; runs `MaterialApp(title 'Fit Pro')`.
+**App shell (`main.dart`, `FormaApp`)**
+- FR-01 App initializes bindings; `ApiService.init()` → `detectBestBaseUrl()` → `ensureGuestSession()`; locks orientation to **portraitUp**; runs `MaterialApp(title 'Forma AI')`.
 - FR-02 `MaterialApp` with `AppLocalizations` (en/ar), `GlobalMaterialLocalizations`, `GlobalWidgetsLocalizations`, `GlobalCupertinoLocalizations`; `localeResolutionCallback` picks matching `languageCode` else `en`.
 - FR-03 Theme: `useMaterial3`, seed `0xFF7CFF00`, light scaffold `0xFFF4F7F4`, dark scaffold `0xFF07100D`, **`ThemeMode.dark` default**, `_toggleTheme()`; `debugShowCheckedModeBanner=false`.
 - FR-04 Language switching `onLocaleChanged(Locale)`; `isArabic` drives **RTL/LTR** per-widget (`TextDirection`), Arabic labels; language toggle on Splash; arrow directions kept LTR.
 
 **Splash (`SplashPage`)**
-- FR-05 Animated-splash-style screen: full-bleed `assets/images/cbum.png`, gradients/overlays, `FIT PRO` brand, AI-powered badge, title/description (translated), **Get Started**.
+- FR-05 Animated-splash-style screen: full-bleed `assets/images/cbum.png`, gradients/overlays, `FORMA AI` brand, AI-powered badge, title/description (translated), **Get Started**.
 - FR-06 Theme + language toggles; backend-server settings entry (`ApiService.showServerSettingsDialog`) showing current `baseUrl`.
 - FR-07 **Get Started routing:** if `onboarding_complete == true` **and** `onboarding_profile != null` → `ApiService.ensurePlan()` → `DashboardPage` (`pushReplacement`); else → `UserInfoPage(userId: guestUserId, fullName: 'Guest Athlete')`.
 
@@ -143,7 +143,7 @@ The app triggers, but does not implement, the backend's own staged model. The ba
 - FR-19 **NutritionPage:** `ensurePlan()`; **Daily target** progress + `% reached` + actual/target; **macros** P/C/F (actual vs target, clamped); **budget card** `OK/HIGH`, cost `EGP`, `budget_feasible`, replacing fiber; **Meal Timeline**; **meals from `nutrition.meals`** (not hard-coded): localized names (`Breakfast→الفطار, Lunch→الغداء, Dinner→العشاء, Snack→سناك, Pre-Workout→قبل التمرين`), `meal.calories`, foods `name (quantity servingUnit)` joined `•`, Arabic food names when `isArabic`, `No foods listed/لا توجد أطعمة`, **`No meals in the current plan yet./لا توجد وجبات في الخطة الحالية.`** when empty; time slots cycle `7:30 AM, 10:00 AM, 1:00 PM, 4:30 PM`; static date `Thursday, Aug 7 / الخميس، ٧ أغسطس`; image placeholder; own bottom nav; fallbacks calories 2200 / P160 C220 F73; `_selectedIndex=2`.
 - FR-20 **WorkoutPage:** exercise source order **1) `workout.days[].exercises` (model) → 2) `GET /api/v1/live/info` → 3) `FitnessPlan.defaultExercises`**; source label `model plan|backend|built-in`; exercise queue (number, title, `sets • CV`, Active); select/prev/next; **Play → `LiveWorkoutPage`**; **CV key:** `normaliseCvKey(cvExercise) ?? inferCvKey(name)`; `isArabic` name; **last CV result** `Last AI session: R reps • form F / آخر نتيجة AI…`; `CV: <KEY>`; **non-functional preview** with static `_PosePainter` skeleton + hard-coded `7/10`, `92` form score + `AI DETECTION ON`; `_isPlaying` toggled internally, not wired to CV; **built-in fallback exercises** (Incline Dumbbell Press/PUSH_UP, Dumbbell Goblet Squat/SQUAT, Dumbbell Reverse Lunge/LUNGE, Dumbbell Shoulder Press/SHOULDER_PRESS; `3 sets × 10/12 reps`, Arabic names); `openWorkoutPage` helper; bottom nav (Store/Profile no-op); **overflow-safe layout** (Flexible/ellipsis/maxLines/minHeight 72; tested 360×640).
 - FR-21 **LiveWorkoutPage (Live AI Camera):** `exerciseKey`, `exerciseName`, `isArabic`; camera **permission requested once**; **front/back toggle** persisted `cv_camera_direction=front|back`, default back; **lens fallback** to only available + info message + truthful toggle + persisted actual; **camera switching** stops stream, disposes controller, re-opens, **keeps socket**; **`ResolutionPreset.medium`**; **`imageFormatGroup`: iOS `bgra8888`, else `yuv420`**; `enableAudio=false`; **`cvFrameTransform`** (`rotation=sensorOrientation%360`, `mirror=front`); **`pickCameraDescription`**; **frame pipeline** JPEG→decode; **BGRA→RGB**; **YUV420→RGB** (ITU-R BT.601 full-range coefficients `1.402, 0.344136, 0.714136, 1.772`, chroma half-res `x>>1,y>>1`, strides, `-128`, clamp 0–255); **rotate `copyRotate`**; **mirror `flipHorizontal`**; **`img.encodeJpg(quality:62)`**; **base64** on socket; **throttle 220 ms**; `_processingFrame` guard; **`_LivePosePainter`** (BoxFit.cover scaling, `visibility≥0.25`, normalized vs pixel coords, `connections`, joints 3.4, bones 3.2 neon `0xFF72FF00`); **WS** `WebSocketChannel.connect`, `channel.ready`, reconnect button; **reads** `reps, form_score, progress, phase, orientation, tips, landmarks, connections, frame_width, frame_height, error`; **REPS/FORM** cards; progress bar `progress/100`; tip first; **`error`→tips**; **`saveLastCvResult({exercise, reps, form_score, progress, saved_at})`** when reps change; **status** `AI TRACKING/OFFLINE`, `sent N`, `results M`, lens/phase/orientation; **Retry**; **`_start`** reads saved lens; **`_closeSocket`/`_disposeCamera`**; **`unawaited`**; portrait-locked app; **`Reconnect`**.
-- FR-22 **AI Coach (`AICoachPage`):** chat UI; **4 seeded demo messages** (no persistence); send (non-empty); auto-scroll; time `h:mm AM/PM`; **`ApiService.chat` → `POST /api/v1/ai/chat {query}` (30 s)**; reads `data['response']`; **fallback `Got it! Keep training consistently and progressively overload.`**; error `I couldn't reach the coaching server. …`; **RTL auto-detect** regex `[\u0600-\u06FF]`; input 1–4 lines; header `FitPro AI Coach`, `Online · Powered by GPT-4`, `Ask your AI coach...`. (App does not actually use GPT-4; label is static.)
+- FR-22 **AI Coach (`AICoachPage`):** chat UI; **4 seeded demo messages** (no persistence); send (non-empty); auto-scroll; time `h:mm AM/PM`; **`ApiService.chat` → `POST /api/v1/ai/chat {query}` (30 s)**; reads `data['response']`; **fallback `Got it! Keep training consistently and progressively overload.`**; error `I couldn't reach the coaching server. …`; **RTL auto-detect** regex `[\u0600-\u06FF]`; input 1–4 lines; header `Forma AI Coach`, `Online · Powered by GPT-4`, `Ask your AI coach...`. (App does not actually use GPT-4; label is static.)
 - FR-23 **Store (`StorePage`):** supplement store; **6 hard-coded products**; categories `All/Protein/Creatine/Pre-Workout/Vitamins/Recovery` (AR equivalents); **search** name+brand; **premium banner 20% OFF**; grid 2-col; badges `BEST SELLER/TOP RATED/NEW/POPULAR` (+AR); prices `$`; ratings; `add` icon **no checkout**; empty state; missing images `errorBuilder`; bottom nav; `_selectedIndex=3`.
 - FR-24 **Login (`LoginPage`):** email + password; obscure toggle; required check; **`POST /api/v1/auth/login {email,password}` (30 s)**; `saveSession(data)`; error + SnackBar; `_isSubmitting`; server-settings dialog; **Forgot Password no-op**; **Google/Apple no-op**; → Register; → `DashboardPage`. **Not reached in guest mode.**
 - FR-25 **Register (`RegisterPage`):** `Form`; **username, email, phone, password, confirmPassword**; validators `requiredField`, email regex `^[\w.+-]+@[\w-]+\.[\w.-]+$`, phone `^\+?[0-9]{8,15}$` (spaces stripped; input filter `[0-9+]`), password ≥6, confirm match; obscure toggles; **`POST /api/v1/auth/signup {full_name,username,email,phone,password}` (30 s)**; `saveSession`; → `UserInfoPage(userId, fullName, email, phone)`; → Login `pushAndRemoveUntil(route.isFirst)`.
@@ -182,7 +182,7 @@ The app triggers, but does not implement, the backend's own staged model. The ba
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                           Flutter App (FIT PRO)                          │
+│                           Flutter App (FORMA AI)                          │
 │                                                                          │
 │   SplashPage ─► UserInfoPage ─► ModelInputsPage ─► DashboardPage         │
 │   (also LoginPage ↔ RegisterPage — present, guest mode bypasses)         │
@@ -229,7 +229,7 @@ The app triggers, but does not implement, the backend's own staged model. The ba
 - **Service/logic:** `lib/services/api_service.dart` (`ApiService`, static; `_()` private ctor) + `lib/services/fitness_plan.dart` (immutable models).
 - **Persistence:** `SharedPreferences` (async, JSON-encoded strings for maps/lists).
 - **Localization:** `lib/app_translation.dart`.
-- **Navigation:** `Navigator.push/pushReplacement/pushAndRemoveUntil`, `MaterialPageRoute`; no named routes; no router package; callbacks `onLocaleChanged`/`onThemeChanged` bubbled from `FitProApp`.
+- **Navigation:** `Navigator.push/pushReplacement/pushAndRemoveUntil`, `MaterialPageRoute`; no named routes; no router package; callbacks `onLocaleChanged`/`onThemeChanged` bubbled from `FormaApp`.
 - **Errors:** `ApiResult {success, message, data, error, statusCode}` + `ApiResult.failure`; `_httpMessage`; `_detailMessage`.
 
 ### 3.4.3 Data flow (end-to-end)
@@ -351,7 +351,7 @@ Neon green `0xFF72FF00` (pages/login/store/AI/workout/live) & `0xFF7CFF00` (them
 
 **Declared assets** (`pubspec.yaml`, `uses-material-design`): `assets/images/cbum.png`, `croped-removebg-preview.png`, `de80cfdf-ffe0-4eb0-a227-2e711778c829.png`, `kling_20260926_VIDEO__5536_0.gif`. Files present in `assets/images/`. **Also `flutter_01.png`, root `DOCUMENTATION.md`, README.** **Referenced-but-not-shipped** (graceful fallbacks): `assets/images/store_banner.png`, `whey_pro_isolate.png`, `creatine_monohydrate.png`, `pre_workout_surge.png`, `bcaa_recovery.png`, `multivitamin.png`, `recovery_formula.png`. `cbum.png` is referenced (splash + dashboard workout card + workout preview); **`croped-removebg-preview.png`, `de80cfdf…png`, `kling…gif` are declared in `pubspec.yaml` but not referenced in `lib/`.** 
 **Android:** `com.fitpro.fit_pro`, label `fit_pro`, `MainActivity`, `INTERNET`+`CAMERA`, `camera` feature not required, `usesCleartextTraffic`, `singleTop`, Kotlin 17, `android.useAndroidX`, release=debug signing, `kotlin.incremental=false`, Gradle wrapper + `local.properties`. 
-**iOS:** `CFBundleDisplayName Fit Pro`, `NSCameraUsageDescription`, `NSAllowsArbitraryLoads`, portrait+landscape (app locks portrait at runtime), `UIApplicationSceneManifest`, no `Pods`. 
+**iOS:** `CFBundleDisplayName Forma AI`, `NSCameraUsageDescription`, `NSAllowsArbitraryLoads`, portrait+landscape (app locks portrait at runtime), `UIApplicationSceneManifest`, no `Pods`. 
 **Web:** `fit_pro`, standalone, portrait-primary, `#0175C2`, icons. **Desktop:** scaffolding; shared_preferences backends. **Plugins** (`.flutter-plugins-dependencies`): `camera_android_camerax 0.7.6+1`, `camera_avfoundation 0.11.1`, `camera_web 0.3.6`, `shared_preferences_*`, `path_provider_*`, `flutter_plugin_android_lifecycle 2.0.35`.
 **Analyzer:** `flutter_lints`, exclude `build/android/ios/web/windows/macos/linux`. **`.metadata`:** Flutter stable `6b182d2c…`, project_type app, all platforms, unmanaged `lib/main.dart`, `ios …project.pbxproj`.
 
@@ -380,7 +380,7 @@ Neon green `0xFF72FF00` (pages/login/store/AI/workout/live) & `0xFF7CFF00` (them
 
 ### 3.5.2 `main.dart` (implementation)
 
-`Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await ApiService.init(); await ApiService.detectBestBaseUrl(); await ApiService.ensureGuestSession(); await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]); runApp(const FitProApp()); }`. `FitProApp` `StatefulWidget`; `_locale`, `_themeMode=ThemeMode.dark`; `_changeLanguage`, `_toggleTheme`; `MaterialApp` home `SplashPage(onLocaleChanged, onThemeChanged)`. Light/dark `ColorScheme.fromSeed(seedColor 0xFF7CFF00, brightness…)`. `localeResolutionCallback`. App name `Fit Pro`.
+`Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await ApiService.init(); await ApiService.detectBestBaseUrl(); await ApiService.ensureGuestSession(); await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]); runApp(const FormaApp()); }`. `FormaApp` `StatefulWidget`; `_locale`, `_themeMode=ThemeMode.dark`; `_changeLanguage`, `_toggleTheme`; `MaterialApp` home `SplashPage(onLocaleChanged, onThemeChanged)`. Light/dark `ColorScheme.fromSeed(seedColor 0xFF7CFF00, brightness…)`. `localeResolutionCallback`. App name `Forma AI`.
 
 ### 3.5.3 `api_service.dart` (implementation; ~944 lines)
 
@@ -401,8 +401,8 @@ Fully detailed in §3.4.4. Global helpers `_text`, `_number`, `_firstString`, `_
 - **`live_workout_page.dart` (1121 ln):** `pickCameraDescription`, `cvFrameTransform`, `_LiveWorkoutPageState` (full CV; §3.4.6); `_RoundIconButton`, `_CameraChoiceButton`, `_StatCard`, `_LivePosePainter`; constants `_frame*`, `_lastFrameSent`, throttle `220 ms`, JPEG `62`, `ResolutionPreset.medium`, `portraitUp` app-wide.
 - **`ai_coach_page.dart` (909 ln):** `_AICoachPageState`, `_messages`, `_sendMessage`, `_replyTo`, `_currentTime`, `_scrollToBottom`, `_AIHeader`, `_ChatMessage`, `_ChatBubble`, `_MessageInput`, `_messageDirection`.
 - **`store_page.dart` (1870 ln):** `_selectedIndex=3`, `_searchController`, `_selectedCategory`, `_categoriesEnglish/Arabic`, `_products` (6 `_StoreProduct`), `_filteredProducts`, `_openDashboardPage/_openWorkoutPage/_openNutritionPage`, `_PremiumBanner`, `_ProductGrid`, `_ProductCard`, `_EmptyStore`, `_StoreProduct`, `_arabicBadge`, `_StoreBottomNavigation`.
-- **`login_page.dart` (1417 ln):** `_obscurePassword`, controllers, `_isSubmitting`, `_errorMessage`, `_signIn`, `_openServerSettings`, `_inputDecoration`, `_FieldTitle`, `_FitProLogo`, `_SocialButton`, `_GoogleIcon`, `_GridBackground`, `_GridPainter`, `_getTextDirection/_getTextAlign`, `neonGreen 0xFF72FF00`, `SystemChrome.setSystemUIOverlayStyle`.
-- **`register_page.dart` (1133 ln):** `_formKey`, 5 controllers, obscure×2, `_isSubmitting`, `_errorMessage`, validators, `_submit`, `_openLogin`, `_buildField`, `_inputDecoration`, `_FieldTitle`, `_FitProLogo`, `_GridBackground`, `_GridPainter`, `_getTextDirection/_getTextAlign`.
+- **`login_page.dart` (1417 ln):** `_obscurePassword`, controllers, `_isSubmitting`, `_errorMessage`, `_signIn`, `_openServerSettings`, `_inputDecoration`, `_FieldTitle`, `_FormaLogo`, `_SocialButton`, `_GoogleIcon`, `_GridBackground`, `_GridPainter`, `_getTextDirection/_getTextAlign`, `neonGreen 0xFF72FF00`, `SystemChrome.setSystemUIOverlayStyle`.
+- **`register_page.dart` (1133 ln):** `_formKey`, 5 controllers, obscure×2, `_isSubmitting`, `_errorMessage`, validators, `_submit`, `_openLogin`, `_buildField`, `_inputDecoration`, `_FieldTitle`, `_FormaLogo`, `_GridBackground`, `_GridPainter`, `_getTextDirection/_getTextAlign`.
 - **`app_translation.dart` (614 ln):** `AppLocalizations`, `AppLocalizationsDelegate`, `supportedLocales`, `of`, `isArabic`, `shouldReload=false`, keys (Appendix B).
 
 ### 3.5.6 Onboarding & persistence merge rules
@@ -495,7 +495,7 @@ flutter test      → +17 … All tests passed!
 
 **`test/workout_overflow_test.dart`** (1): no overflow on **360×640** with long EN+AR names; `cv_exercise=SHOULDER_PRESS/PUSH_UP`; `SHOULDER_PRESS` found; `takeException==null`.
 
-**`test/widget_test.dart`** (1): `FitProApp` builds; `pumpAndSettle`; `find.text('FIT PRO')` one widget.
+**`test/widget_test.dart`** (1): `FormaApp` builds; `pumpAndSettle`; `find.text('FORMA AI')` one widget.
 
 **Verified output:** `flutter test → All tests passed!` (17). 
 
@@ -641,8 +641,8 @@ android/local.properties
 | Creatine Monohydrate | كرياتين مونوهيدرات | Bulk Supplements | $29.99 | 4.9 (1,892) | Creatine | TOP RATED |
 | Pre-Workout Surge | بري ورك آوت سيرج | C4 Performance | $39.99 | 4.7 (987) | Pre-Workout | NEW |
 | BCAA Recovery | BCAA للاستشفاء | MuscleTech | $34.99 | 4.6 (756) | Recovery | — |
-| Daily Multivitamin | مولتي فيتامين يومي | FitPro Nutrition | $24.99 | 4.8 (641) | Vitamins | POPULAR |
-| Recovery Formula | تركيبة الاستشفاء | FitPro Labs | $44.99 | 4.7 (512) | Recovery | — |
+| Daily Multivitamin | مولتي فيتامين يومي | Forma Nutrition | $24.99 | 4.8 (641) | Vitamins | POPULAR |
+| Recovery Formula | تركيبة الاستشفاء | Forma Labs | $44.99 | 4.7 (512) | Recovery | — |
 
 ## Appendix F — Glossary
 

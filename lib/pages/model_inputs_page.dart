@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import 'dashboard_page.dart';
+import 'login_page.dart';
 
 /// ============================================================
-/// FIT PRO - Model Inputs Page
+/// FORMA AI - Model Inputs Page
 /// ============================================================
 /// Second part of onboarding. It collects the values that are sent to
 /// POST /api/v1/rec/recommend but are not part of the body-info screen:
@@ -37,19 +38,22 @@ class ModelInputsPage extends StatefulWidget {
 }
 
 class _ModelInputsPageState extends State<ModelInputsPage> {
-  static const Color neonGreen = Color(0xFF72FF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   int _trainingDays = 3;
   int _mealsPerDay = 4;
   String _fitnessLevel = 'beginner';
   String _trainingLocation = 'gym';
 
-  final TextEditingController _minimumBudgetController =
-      TextEditingController(text: '0');
-  final TextEditingController _maximumBudgetController =
-      TextEditingController(text: '200');
-  final TextEditingController _currencyController =
-      TextEditingController(text: 'EGP');
+  final TextEditingController _minimumBudgetController = TextEditingController(
+    text: '0',
+  );
+  final TextEditingController _maximumBudgetController = TextEditingController(
+    text: '200',
+  );
+  final TextEditingController _currencyController = TextEditingController(
+    text: 'EGP',
+  );
 
   bool _isSaving = false;
   bool _loaded = false;
@@ -81,10 +85,14 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
         final maxDays = _trainingLocation == 'home' ? 6 : 5;
 
         // Match the backend RecommendationRequest bounds.
-        _trainingDays =
-            _readInt(profile['training_days'], 3).clamp(2, maxDays).toInt();
-        _mealsPerDay =
-            _readInt(profile['meals_per_day'], 4).clamp(3, 6).toInt();
+        _trainingDays = _readInt(
+          profile['training_days'],
+          3,
+        ).clamp(2, maxDays).toInt();
+        _mealsPerDay = _readInt(
+          profile['meals_per_day'],
+          4,
+        ).clamp(3, 6).toInt();
 
         final level = profile['fitness_level']?.toString().toLowerCase() ?? '';
         if (level == 'beginner' ||
@@ -93,10 +101,14 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
           _fitnessLevel = level;
         }
 
-        _minimumBudgetController.text =
-            _readInt(profile['minimum_budget'], 0).toString();
-        _maximumBudgetController.text =
-            _readInt(profile['maximum_budget'], 200).toString();
+        _minimumBudgetController.text = _readInt(
+          profile['minimum_budget'],
+          0,
+        ).toString();
+        _maximumBudgetController.text = _readInt(
+          profile['maximum_budget'],
+          200,
+        ).toString();
 
         final currency = profile['currency']?.toString().trim() ?? '';
         if (currency.isNotEmpty) _currencyController.text = currency;
@@ -141,16 +153,47 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
     setState(() => _isSaving = true);
 
     final profile = await ApiService.cachedProfile();
-    final userId = widget.userId ??
+    final userId =
+        widget.userId ??
         profile?['user_id']?.toString() ??
-        await ApiService.userId() ??
-        ApiService.guestUserId;
+        await ApiService.userId();
+    if (userId == null ||
+        userId.isEmpty ||
+        await ApiService.accessToken() == null ||
+        profile == null ||
+        !ApiService.profileHasMeasurements(profile)) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Localizations.localeOf(context).languageCode == 'ar'
+                ? 'سجّل دخول وكمّل بيانات الجسم الأول.'
+                : 'Sign in and complete your body data first.',
+          ),
+          backgroundColor: const Color(0xFFB00020),
+        ),
+      );
+      if (userId == null) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LoginPage(
+              onLocaleChanged: widget.onLocaleChanged,
+              onThemeChanged: widget.onThemeChanged,
+            ),
+          ),
+          (route) => false,
+        );
+      }
+      return;
+    }
 
     final maxDays = _trainingLocation == 'home' ? 6 : 5;
     final safeDays = _trainingDays.clamp(2, maxDays).toInt();
 
     final savedProfile = <String, dynamic>{
-      ...?profile,
+      ...profile,
       'user_id': userId,
       'training_location': _trainingLocation,
       'training_days': safeDays,
@@ -162,45 +205,71 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
     };
 
     await ApiService.saveProfile(savedProfile);
-    await ApiService.markOnboardingComplete();
+    await ApiService.saveTrainingLocation(_trainingLocation);
 
-    debugPrint(
-      '[Onboarding] model inputs: location=$_trainingLocation, days=$safeDays, '
-      'meals=$_mealsPerDay, level=$_fitnessLevel, '
-      'budget=$minimumBudget-$maximumBudget $currency',
+    final fullName =
+        widget.fullName ??
+        savedProfile['full_name']?.toString() ??
+        await ApiService.fullName() ??
+        'Athlete';
+
+    // Persist onboarding on the backend first; only then is the user
+    // marked onboarded and the recommendation generated.
+    final onboarding = await ApiService.completeOnboarding(
+      userId: userId,
+      fullName: fullName,
+      age: _readInt(profile['age'], 0),
+      gender: profile['gender']?.toString() ?? 'Male',
+      weightKg: (profile['weight_kg'] as num).toDouble(),
+      heightCm: (profile['height_cm'] as num).toDouble(),
+      goal: profile['goal']?.toString() ?? 'Build Muscle',
+      activityLevel: profile['activity_level']?.toString() ?? 'active',
+      trainingLocation: _trainingLocation,
+      trainingDays: safeDays,
     );
-
-    final age = _readInt(profile?['age'], 26);
-    final weightKg = (profile?['weight_kg'] as num?)?.toDouble() ?? 75;
-    final heightCm = (profile?['height_cm'] as num?)?.toDouble() ?? 175;
-    final gender = profile?['gender']?.toString() ?? 'Male';
-    final goal = profile?['goal']?.toString() ?? 'Build Muscle';
-
-    try {
-      await ApiService.generateRecommendation(
-        userId: userId,
-        age: age,
-        gender: gender,
-        weightKg: weightKg,
-        heightCm: heightCm,
-        goal: goal,
-        fitnessLevel: _fitnessLevel,
-        trainingDays: safeDays,
-        trainingLocation: _trainingLocation,
-        mealsPerDay: _mealsPerDay,
-        minimumBudget: minimumBudget,
-        maximumBudget: maximumBudget,
-        currency: currency,
-      ).timeout(
-        const Duration(seconds: 25),
-        onTimeout: () {
-          debugPrint('[Model] still running; dashboard will retry from cache');
-          return const ApiResult(
-            success: false,
-            message: 'Model request timed out',
-          );
-        },
+    if (!mounted) return;
+    if (!onboarding.success) {
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(onboarding.message),
+          backgroundColor: const Color(0xFFB00020),
+        ),
       );
+      return;
+    }
+
+    final age = _readInt(profile['age'], 0);
+    final weightKg = (profile['weight_kg'] as num).toDouble();
+    final heightCm = (profile['height_cm'] as num).toDouble();
+    final gender = profile['gender']?.toString() ?? 'Male';
+    final goal = profile['goal']?.toString() ?? 'Build Muscle';
+
+    var planReady = false;
+    try {
+      final recommendation =
+          await ApiService.generateRecommendation(
+            userId: userId,
+            age: age,
+            gender: gender,
+            weightKg: weightKg,
+            heightCm: heightCm,
+            goal: goal,
+            fitnessLevel: _fitnessLevel,
+            trainingDays: safeDays,
+            trainingLocation: _trainingLocation,
+            mealsPerDay: _mealsPerDay,
+            minimumBudget: minimumBudget,
+            maximumBudget: maximumBudget,
+            currency: currency,
+          ).timeout(
+            const Duration(seconds: 90),
+            onTimeout: () => const ApiResult(
+              success: false,
+              message: 'Model request timed out',
+            ),
+          );
+      planReady = recommendation.success;
     } catch (error) {
       debugPrint('[Model] request failed: $error');
     }
@@ -211,14 +280,18 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
       SnackBar(
         content: Text(
           Localizations.localeOf(context).languageCode == 'ar'
-              ? 'تم حفظ إعدادات الخطة وتحديث التوصية.'
-              : 'Plan inputs saved. Recommendation refreshed.',
+              ? (planReady
+                    ? 'تم حفظ بياناتك وتوليد خطتك.'
+                    : 'تم حفظ بياناتك، والخطة هتتولد لما السيرفر يرد.')
+              : (planReady
+                    ? 'Profile saved and your plan is ready.'
+                    : 'Profile saved. Your plan will generate when the server responds.'),
         ),
         backgroundColor: const Color(0xFF1B5E20),
       ),
     );
 
-    Navigator.pushReplacement(
+    Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
         builder: (_) => DashboardPage(
@@ -226,6 +299,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
           onThemeChanged: widget.onThemeChanged,
         ),
       ),
+      (route) => false,
     );
   }
 
@@ -238,12 +312,13 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
         ? const Color(0xFF090909)
         : const Color(0xFFF5F8F5);
     final cardColor = isDark ? const Color(0xFF191919) : Colors.white;
-    final primaryTextColor =
-        isDark ? Colors.white : const Color(0xFF111111);
-    final secondaryTextColor =
-        isDark ? const Color(0xFF909090) : const Color(0xFF68756C);
-    final inactiveProgressColor =
-        isDark ? const Color(0xFF292929) : const Color(0xFFD5DDD7);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
+    final secondaryTextColor = isDark
+        ? const Color(0xFF909090)
+        : const Color(0xFF68756C);
+    final inactiveProgressColor = isDark
+        ? const Color(0xFF292929)
+        : const Color(0xFFD5DDD7);
 
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -291,8 +366,9 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
 
                       Text(
                         isArabic ? 'إعدادات الخطة' : 'Plan inputs',
-                        textDirection:
-                            isArabic ? TextDirection.rtl : TextDirection.ltr,
+                        textDirection: isArabic
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
                         style: TextStyle(
                           color: primaryTextColor,
                           fontSize: 29,
@@ -307,8 +383,9 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
                         isArabic
                             ? 'الأيام والوجبات والميزانية بتاعة الموديل'
                             : 'Days, meals and budget used by the AI model',
-                        textDirection:
-                            isArabic ? TextDirection.rtl : TextDirection.ltr,
+                        textDirection: isArabic
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
                         style: TextStyle(
                           color: secondaryTextColor,
                           fontSize: 14,
@@ -425,9 +502,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
           style: IconButton.styleFrom(
             backgroundColor: cardColor,
             side: BorderSide(
-              color: isDark
-                  ? const Color(0xFF292929)
-                  : const Color(0xFFDCE5DD),
+              color: isDark ? const Color(0xFF292929) : const Color(0xFFDCE5DD),
             ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -504,10 +579,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
             hint,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: secondaryTextColor,
-              fontSize: 11,
-            ),
+            style: TextStyle(color: secondaryTextColor, fontSize: 11),
           ),
         ],
       ),
@@ -681,7 +753,9 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
         labelStyle: TextStyle(color: secondaryTextColor, fontSize: 12),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: secondaryTextColor.withValues(alpha: .4)),
+          borderSide: BorderSide(
+            color: secondaryTextColor.withValues(alpha: .4),
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -752,8 +826,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
         style: ElevatedButton.styleFrom(
           backgroundColor: neonGreen,
           foregroundColor: Colors.black,
-          disabledBackgroundColor:
-              neonGreen.withValues(alpha: 0.45),
+          disabledBackgroundColor: neonGreen.withValues(alpha: 0.45),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -761,10 +834,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
         ),
         child: Text(
           isArabic ? 'توليد الخطة' : 'Generate plan',
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-          ),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
         ),
       ),
     );

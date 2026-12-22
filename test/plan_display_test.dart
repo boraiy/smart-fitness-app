@@ -90,19 +90,17 @@ void main() {
           },
         ],
       },
-      'progression': {
-        'action': 'INCREASE_LOAD',
-        'confidence': 0.87,
-      },
-      'metadata': {
-        'model_type': 'Random Forest Classifier',
-      },
+      'progression': {'action': 'INCREASE_LOAD', 'confidence': 0.87},
+      'metadata': {'model_type': 'Random Forest Classifier'},
       'warnings': ['Use controlled tempo.'],
     },
   };
 
   test('plan parser reads the real backend response keys', () {
-    final plan = FitnessPlan.fromMap(backendPlan);
+    final plan = FitnessPlan.fromMap(
+      backendPlan,
+      now: DateTime(2026, 12, 26),
+    ); // Saturday
 
     expect(plan.caloriesTarget, 2450);
     expect(plan.proteinG, 160);
@@ -121,22 +119,28 @@ void main() {
     expect(plan.nutritionMeals.length, 2);
     expect(plan.nutritionMeals.first.calories, 620.5);
     expect(plan.nutritionMeals.first.foods.single.name, 'Rolled Oats');
-    expect(
-      plan.nutritionMeals.first.description(true),
-      contains('شوفان'),
-    );
+    expect(plan.nutritionMeals.first.description(true), contains('شوفان'));
     expect(plan.exercises.length, 2);
-    expect(plan.exercises.first.cvExercise, 'PUSH_UP');
-    expect(plan.exercises.last.cvExercise, 'SQUAT');
+    expect(
+      plan.exercises.first.cvExercise,
+      '',
+    ); // incline press is gym work, not tracked as push-up
+    expect(
+      plan.exercises.last.cvExercise,
+      '',
+    ); // goblet squat is not bodyweight squat tracking
     expect(plan.exercises.first.sets, '4 sets × 8-10 reps · 90s rest');
     expect(plan.exercises.first.arabicName, 'بريس دمبل مائل');
   });
 
-  testWidgets('dashboard shows the values returned by the model',
-      (WidgetTester tester) async {
+  testWidgets('dashboard shows the values returned by the model', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'recommendation_plan': jsonEncode(backendPlan),
-      'auth_full_name': 'Guest Athlete',
+      'auth_user_id': '11111111-1111-1111-1111-111111111111',
+      'auth_access_token': 'test-jwt',
+      'auth_full_name': 'Test Athlete',
     });
 
     await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
@@ -147,19 +151,20 @@ void main() {
     expect(find.textContaining('160g'), findsOneWidget);
     expect(find.textContaining('240g'), findsOneWidget);
     expect(find.textContaining('65g'), findsOneWidget);
-    expect(find.textContaining('Strength A'), findsOneWidget);
-    expect(find.textContaining('2 exercises'), findsWidgets);
+    expect(find.textContaining('exercises'), findsWidgets);
+
     expect(find.textContaining('BMR: 1700 kcal'), findsOneWidget);
     expect(find.textContaining('TDEE: 2635 kcal'), findsOneWidget);
     expect(find.textContaining('Random Forest Classifier'), findsOneWidget);
     expect(find.textContaining('INCREASE_LOAD'), findsOneWidget);
   });
 
-  testWidgets('user info pre-fills answers saved in SharedPreferences',
-      (WidgetTester tester) async {
+  testWidgets('user info pre-fills answers saved in SharedPreferences', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'onboarding_profile': jsonEncode({
-        'user_id': '00000000-0000-0000-0000-000000000001',
+        'user_id': '11111111-1111-1111-1111-111111111111',
         'age': 31,
         'gender': 'Female',
         'weight_kg': 62.0,
@@ -176,11 +181,12 @@ void main() {
     expect(find.text('31'), findsOneWidget);
   });
 
-  testWidgets('model inputs pre-fill days, meals and budget',
-      (WidgetTester tester) async {
+  testWidgets('model inputs pre-fill days, meals and budget', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'onboarding_profile': jsonEncode({
-        'user_id': '00000000-0000-0000-0000-000000000001',
+        'user_id': '11111111-1111-1111-1111-111111111111',
         'training_days': 5,
         'meals_per_day': 6,
         'fitness_level': 'intermediate',

@@ -7,7 +7,7 @@ import 'login_page.dart';
 import 'user_info.dart';
 
 /// ============================================================
-/// FIT PRO - Register Page
+/// FORMA AI - Register Page
 /// ============================================================
 /// شاشة إنشاء حساب جديد.
 ///
@@ -30,17 +30,13 @@ class RegisterPage extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final VoidCallback? onThemeChanged;
 
-  const RegisterPage({
-    super.key,
-    this.onLocaleChanged,
-    this.onThemeChanged,
-  });
+  const RegisterPage({super.key, this.onLocaleChanged, this.onThemeChanged});
 
   // ==========================================================
   // Neon Green
   // ==========================================================
 
-  static const Color neonGreen = Color(0xFF72FF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -114,9 +110,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
     final email = value!.trim();
 
-    final isValid = RegExp(
-      r'^[\w.+-]+@[\w-]+\.[\w.-]+$',
-    ).hasMatch(email);
+    final isValid = RegExp(r'^[\w.+-]+@[\w-]+\.[\w.-]+$').hasMatch(email);
 
     return isValid ? null : t.invalidEmail;
   }
@@ -130,9 +124,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
     final phone = value!.trim().replaceAll(' ', '');
 
-    final isValid = RegExp(
-      r'^\+?[0-9]{8,15}$',
-    ).hasMatch(phone);
+    final isValid = RegExp(r'^\+?[0-9]{8,15}$').hasMatch(phone);
 
     return isValid ? null : t.invalidPhone;
   }
@@ -154,9 +146,7 @@ class _RegisterPageState extends State<RegisterPage> {
       return requiredError;
     }
 
-    return value == _passwordController.text
-        ? null
-        : t.passwordsDoNotMatch;
+    return value == _passwordController.text ? null : t.passwordsDoNotMatch;
   }
 
   // ==========================================================
@@ -206,22 +196,33 @@ class _RegisterPageState extends State<RegisterPage> {
 
     final data = result.data;
     if (data is Map) {
-      await ApiService.saveSession(
-        Map<String, dynamic>.from(data),
-      );
+      await ApiService.saveSession(Map<String, dynamic>.from(data));
+      await ApiService.saveFullName(username);
     }
-
     if (!mounted) return;
 
-    // ========================================================
-    // REGISTER → USER INFO (ONBOARDING)
-    // ========================================================
+    final userId = await ApiService.userId();
+    final token = await ApiService.accessToken();
+    if (userId == null || token == null) {
+      // Email confirmation is enabled on the backend: no session yet.
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = Localizations.localeOf(context).languageCode == 'ar'
+            ? 'تم إنشاء الحساب. أكّد بريدك الإلكتروني وبعدين سجّل دخول.'
+            : 'Account created. Confirm your email, then sign in.';
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_errorMessage!)));
+      _openLogin();
+      return;
+    }
 
-    Navigator.pushReplacement(
+    Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
         builder: (_) => UserInfoPage(
-          userId: data is Map ? data['user_id']?.toString() : null,
+          userId: userId,
           fullName: username,
           email: email,
           phone: phone,
@@ -229,6 +230,7 @@ class _RegisterPageState extends State<RegisterPage> {
           onThemeChanged: widget.onThemeChanged,
         ),
       ),
+      (route) => false,
     );
   }
 
@@ -263,8 +265,7 @@ class _RegisterPageState extends State<RegisterPage> {
     // Theme
     // ========================================================
 
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // ========================================================
     // Dynamic Colors
@@ -274,17 +275,13 @@ class _RegisterPageState extends State<RegisterPage> {
         ? const Color(0xFF020B08)
         : const Color(0xFFF5F8F5);
 
-    final cardColor = isDark
-        ? const Color(0xFF091712)
-        : Colors.white;
+    final cardColor = isDark ? const Color(0xFF091712) : Colors.white;
 
     final borderColor = isDark
         ? const Color(0xFF1B3B27)
         : const Color(0xFFD5E4D8);
 
-    final primaryTextColor = isDark
-        ? Colors.white
-        : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
 
     final secondaryTextColor = isDark
         ? const Color(0xFF8AAE9C)
@@ -297,13 +294,12 @@ class _RegisterPageState extends State<RegisterPage> {
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
         statusBarColor: backgroundColor,
-        statusBarIconBrightness:
-        isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness:
-        isDark ? Brightness.dark : Brightness.light,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: backgroundColor,
-        systemNavigationBarIconBrightness:
-        isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
     );
 
@@ -317,34 +313,23 @@ class _RegisterPageState extends State<RegisterPage> {
             // Grid Background
             // ==================================================
 
-            Positioned.fill(
-              child: _GridBackground(
-                isDark: isDark,
-              ),
-            ),
+            Positioned.fill(child: _GridBackground(isDark: isDark)),
 
             // ==================================================
             // Main Content
             // ==================================================
-
             Positioned.fill(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
 
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    24,
-                    14,
-                    24,
-                    28,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
 
                   child: Form(
                     key: _formKey,
 
                     child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
 
                       children: [
                         // ==================================================
@@ -378,8 +363,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
                                     icon: const Icon(
                                       Icons.chevron_left,
-                                      textDirection:
-                                      TextDirection.ltr,
+                                      textDirection: TextDirection.ltr,
                                       size: 25,
                                     ),
 
@@ -388,16 +372,10 @@ class _RegisterPageState extends State<RegisterPage> {
                                     style: IconButton.styleFrom(
                                       backgroundColor: cardColor,
 
-                                      side: BorderSide(
-                                        color: borderColor,
-                                      ),
+                                      side: BorderSide(color: borderColor),
 
-                                      shape:
-                                      RoundedRectangleBorder(
-                                        borderRadius:
-                                        BorderRadius.circular(
-                                          12,
-                                        ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
                                   ),
@@ -405,12 +383,9 @@ class _RegisterPageState extends State<RegisterPage> {
                               ),
 
                               // =================================================
-                              // FIT PRO LOGO
+                              // FORMA AI LOGO
                               // =================================================
-
-                              _FitProLogo(
-                                isDark: isDark,
-                              ),
+                              _FormaLogo(isDark: isDark),
                             ],
                           ),
                         ),
@@ -420,15 +395,12 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // TITLE
                         // ==================================================
-
                         Text(
                           t.createAccountTitle,
 
-                          textDirection:
-                          _getTextDirection(context),
+                          textDirection: _getTextDirection(context),
 
-                          textAlign:
-                          _getTextAlign(context),
+                          textAlign: _getTextAlign(context),
 
                           style: TextStyle(
                             color: primaryTextColor,
@@ -444,15 +416,12 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // DESCRIPTION
                         // ==================================================
-
                         Text(
                           t.registerDescription,
 
-                          textDirection:
-                          _getTextDirection(context),
+                          textDirection: _getTextDirection(context),
 
-                          textAlign:
-                          _getTextAlign(context),
+                          textAlign: _getTextAlign(context),
 
                           style: TextStyle(
                             color: secondaryTextColor,
@@ -467,19 +436,16 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // USERNAME
                         // ==================================================
-
                         _buildField(
                           title: t.username.toUpperCase(),
                           hint: t.enterUsername,
                           icon: Icons.person_outline,
                           controller: _usernameController,
-                          validator: (value) =>
-                              _requiredValidator(value, t),
+                          validator: (value) => _requiredValidator(value, t),
                           cardColor: cardColor,
                           borderColor: borderColor,
                           primaryTextColor: primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                         ),
 
                         const SizedBox(height: 17),
@@ -487,21 +453,17 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // EMAIL
                         // ==================================================
-
                         _buildField(
                           title: t.email.toUpperCase(),
                           hint: t.enterEmail,
                           icon: Icons.mail_outline,
                           controller: _emailController,
-                          keyboardType:
-                          TextInputType.emailAddress,
-                          validator: (value) =>
-                              _emailValidator(value, t),
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (value) => _emailValidator(value, t),
                           cardColor: cardColor,
                           borderColor: borderColor,
                           primaryTextColor: primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                         ),
 
                         const SizedBox(height: 17),
@@ -509,7 +471,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // PHONE
                         // ==================================================
-
                         _buildField(
                           title: t.phone.toUpperCase(),
                           hint: t.enterPhone,
@@ -521,13 +482,11 @@ class _RegisterPageState extends State<RegisterPage> {
                               RegExp(r'[0-9+]'),
                             ),
                           ],
-                          validator: (value) =>
-                              _phoneValidator(value, t),
+                          validator: (value) => _phoneValidator(value, t),
                           cardColor: cardColor,
                           borderColor: borderColor,
                           primaryTextColor: primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                         ),
 
                         const SizedBox(height: 17),
@@ -535,33 +494,28 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // PASSWORD
                         // ==================================================
-
                         _buildField(
                           title: t.password.toUpperCase(),
                           hint: t.enterPassword,
                           icon: Icons.lock_outline,
                           controller: _passwordController,
                           obscureText: _obscurePassword,
-                          validator: (value) =>
-                              _passwordValidator(value, t),
+                          validator: (value) => _passwordValidator(value, t),
                           cardColor: cardColor,
                           borderColor: borderColor,
                           primaryTextColor: primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                           suffixIcon: IconButton(
                             onPressed: () {
                               setState(() {
-                                _obscurePassword =
-                                !_obscurePassword;
+                                _obscurePassword = !_obscurePassword;
                               });
                             },
 
                             icon: Icon(
                               _obscurePassword
                                   ? Icons.visibility_outlined
-                                  : Icons
-                                  .visibility_off_outlined,
+                                  : Icons.visibility_off_outlined,
 
                               color: secondaryTextColor,
 
@@ -575,41 +529,31 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // CONFIRM PASSWORD
                         // ==================================================
-
                         _buildField(
-                          title:
-                          t.confirmPassword.toUpperCase(),
+                          title: t.confirmPassword.toUpperCase(),
                           hint: t.enterConfirmPassword,
                           icon: Icons.lock_reset_outlined,
-                          controller:
-                          _confirmPasswordController,
-                          obscureText:
-                          _obscureConfirmPassword,
-                          textInputAction:
-                          TextInputAction.done,
+                          controller: _confirmPasswordController,
+                          obscureText: _obscureConfirmPassword,
+                          textInputAction: TextInputAction.done,
                           validator: (value) =>
-                              _confirmPasswordValidator(
-                                value,
-                                t,
-                              ),
+                              _confirmPasswordValidator(value, t),
                           cardColor: cardColor,
                           borderColor: borderColor,
                           primaryTextColor: primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                           suffixIcon: IconButton(
                             onPressed: () {
                               setState(() {
                                 _obscureConfirmPassword =
-                                !_obscureConfirmPassword;
+                                    !_obscureConfirmPassword;
                               });
                             },
 
                             icon: Icon(
                               _obscureConfirmPassword
                                   ? Icons.visibility_outlined
-                                  : Icons
-                                  .visibility_off_outlined,
+                                  : Icons.visibility_off_outlined,
 
                               color: secondaryTextColor,
 
@@ -623,7 +567,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // SERVER ERROR
                         // ==================================================
-
                         if (_errorMessage != null) ...[
                           Container(
                             width: double.infinity,
@@ -633,12 +576,14 @@ class _RegisterPageState extends State<RegisterPage> {
                             ),
                             margin: const EdgeInsets.only(bottom: 14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFB00020)
-                                  .withValues(alpha: 0.10),
+                              color: const Color(
+                                0xFFB00020,
+                              ).withValues(alpha: 0.10),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: const Color(0xFFB00020)
-                                    .withValues(alpha: 0.45),
+                                color: const Color(
+                                  0xFFB00020,
+                                ).withValues(alpha: 0.45),
                               ),
                             ),
                             child: Text(
@@ -656,28 +601,21 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // CREATE ACCOUNT BUTTON
                         // ==================================================
-
                         SizedBox(
                           width: double.infinity,
                           height: 58,
 
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              borderRadius:
-                              BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(18),
 
                               boxShadow: [
                                 BoxShadow(
-                                  color:
-                                  RegisterPage.neonGreen
-                                      .withValues(
-                                    alpha: isDark
-                                        ? 0.35
-                                        : 0.20,
+                                  color: RegisterPage.neonGreen.withValues(
+                                    alpha: isDark ? 0.35 : 0.20,
                                   ),
 
-                                  blurRadius:
-                                  isDark ? 25 : 15,
+                                  blurRadius: isDark ? 25 : 15,
 
                                   spreadRadius: 2,
 
@@ -687,70 +625,63 @@ class _RegisterPageState extends State<RegisterPage> {
                             ),
 
                             child: ElevatedButton(
-                              onPressed:
-                              _isSubmitting ? null : _submit,
+                              onPressed: _isSubmitting ? null : _submit,
 
                               style: ElevatedButton.styleFrom(
-                                backgroundColor:
-                                RegisterPage.neonGreen,
+                                backgroundColor: RegisterPage.neonGreen,
 
                                 foregroundColor: Colors.black,
 
                                 elevation: 0,
 
-                                shape:
-                                RoundedRectangleBorder(
-                                  borderRadius:
-                                  BorderRadius.circular(18),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
                                 ),
                               ),
 
                               child: _isSubmitting
                                   ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: Colors.black,
-                                ),
-                              )
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.black,
+                                      ),
+                                    )
                                   : Row(
-                                mainAxisAlignment:
-                                MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
 
-                                children: [
-                                  Text(
-                                    t.signUp.toUpperCase(),
+                                      children: [
+                                        Text(
+                                          t.signUp.toUpperCase(),
 
-                                    textDirection:
-                                    _getTextDirection(
-                                      context,
+                                          textDirection: _getTextDirection(
+                                            context,
+                                          ),
+
+                                          style: const TextStyle(
+                                            color: Colors.black,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 1.5,
+                                          ),
+                                        ),
+
+                                        const SizedBox(width: 10),
+
+                                        const Text(
+                                          '→',
+
+                                          style: TextStyle(
+                                            color: Colors.black,
+                                            fontSize: 23,
+                                            height: 1,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 14,
-                                      fontWeight:
-                                      FontWeight.w900,
-                                      letterSpacing: 1.5,
-                                    ),
-                                  ),
-
-                                  const SizedBox(width: 10),
-
-                                  const Text(
-                                    '→',
-
-                                    style: TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 23,
-                                      height: 1,
-                                      fontWeight:
-                                      FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
                         ),
@@ -760,7 +691,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         // ==================================================
                         // ALREADY HAVE ACCOUNT
                         // ==================================================
-
                         Center(
                           child: TextButton(
                             onPressed: _openLogin,
@@ -768,23 +698,19 @@ class _RegisterPageState extends State<RegisterPage> {
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
-                              tapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
 
                             child: Text.rich(
                               TextSpan(
                                 children: [
                                   TextSpan(
-                                    text:
-                                    t.alreadyHaveAccount,
+                                    text: t.alreadyHaveAccount,
 
                                     style: TextStyle(
-                                      color:
-                                      secondaryTextColor,
+                                      color: secondaryTextColor,
                                       fontSize: 12,
-                                      fontWeight:
-                                      FontWeight.w500,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
 
@@ -792,18 +718,15 @@ class _RegisterPageState extends State<RegisterPage> {
                                     text: t.login,
 
                                     style: const TextStyle(
-                                      color: RegisterPage
-                                          .neonGreen,
+                                      color: RegisterPage.neonGreen,
                                       fontSize: 12,
-                                      fontWeight:
-                                      FontWeight.w900,
+                                      fontWeight: FontWeight.w900,
                                     ),
                                   ),
                                 ],
                               ),
 
-                              textDirection:
-                              _getTextDirection(context),
+                              textDirection: _getTextDirection(context),
                             ),
                           ),
                         ),
@@ -900,11 +823,7 @@ InputDecoration _inputDecoration({
       fontWeight: FontWeight.w500,
     ),
 
-    prefixIcon: Icon(
-      icon,
-      color: secondaryTextColor,
-      size: 19,
-    ),
+    prefixIcon: Icon(icon, color: secondaryTextColor, size: 19),
 
     suffixIcon: suffixIcon,
 
@@ -912,45 +831,30 @@ InputDecoration _inputDecoration({
 
     fillColor: cardColor,
 
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 18,
-    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
 
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(17),
 
-      borderSide: BorderSide(
-        color: borderColor,
-        width: 1,
-      ),
+      borderSide: BorderSide(color: borderColor, width: 1),
     ),
 
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(17),
 
-      borderSide: const BorderSide(
-        color: RegisterPage.neonGreen,
-        width: 1.2,
-      ),
+      borderSide: const BorderSide(color: RegisterPage.neonGreen, width: 1.2),
     ),
 
     errorBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(17),
 
-      borderSide: const BorderSide(
-        color: Color(0xFFFF5252),
-        width: 1,
-      ),
+      borderSide: const BorderSide(color: Color(0xFFFF5252), width: 1),
     ),
 
     focusedErrorBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(17),
 
-      borderSide: const BorderSide(
-        color: Color(0xFFFF5252),
-        width: 1.2,
-      ),
+      borderSide: const BorderSide(color: Color(0xFFFF5252), width: 1.2),
     ),
   );
 }
@@ -962,9 +866,7 @@ InputDecoration _inputDecoration({
 class _FieldTitle extends StatelessWidget {
   final String text;
 
-  const _FieldTitle({
-    required this.text,
-  });
+  const _FieldTitle({required this.text});
 
   @override
   Widget build(BuildContext context) {
@@ -986,15 +888,13 @@ class _FieldTitle extends StatelessWidget {
 }
 
 // ============================================================
-// FIT PRO LOGO
+// FORMA AI LOGO
 // ============================================================
 
-class _FitProLogo extends StatelessWidget {
+class _FormaLogo extends StatelessWidget {
   final bool isDark;
 
-  const _FitProLogo({
-    required this.isDark,
-  });
+  const _FormaLogo({required this.isDark});
 
   @override
   Widget build(BuildContext context) {
@@ -1002,12 +902,10 @@ class _FitProLogo extends StatelessWidget {
       text: TextSpan(
         children: [
           TextSpan(
-            text: 'FIT ',
+            text: 'FORMA ',
 
             style: TextStyle(
-              color: isDark
-                  ? Colors.white
-                  : const Color(0xFF111111),
+              color: isDark ? Colors.white : const Color(0xFF111111),
 
               fontSize: 18,
               fontWeight: FontWeight.w900,
@@ -1016,7 +914,7 @@ class _FitProLogo extends StatelessWidget {
           ),
 
           const TextSpan(
-            text: 'PRO',
+            text: 'AI',
 
             style: TextStyle(
               color: RegisterPage.neonGreen,
@@ -1038,17 +936,11 @@ class _FitProLogo extends StatelessWidget {
 class _GridBackground extends StatelessWidget {
   final bool isDark;
 
-  const _GridBackground({
-    required this.isDark,
-  });
+  const _GridBackground({required this.isDark});
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _GridPainter(
-        isDark: isDark,
-      ),
-    );
+    return CustomPaint(painter: _GridPainter(isDark: isDark));
   }
 }
 
@@ -1059,9 +951,7 @@ class _GridBackground extends StatelessWidget {
 class _GridPainter extends CustomPainter {
   final bool isDark;
 
-  const _GridPainter({
-    required this.isDark,
-  });
+  const _GridPainter({required this.isDark});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1078,11 +968,7 @@ class _GridPainter extends CustomPainter {
     // ========================================================
 
     for (double x = 0; x <= size.width; x += gridSize) {
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x, size.height),
-        paint,
-      );
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
 
     // ========================================================
@@ -1090,11 +976,7 @@ class _GridPainter extends CustomPainter {
     // ========================================================
 
     for (double y = 0; y <= size.height; y += gridSize) {
-      canvas.drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        paint,
-      );
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
   }
 

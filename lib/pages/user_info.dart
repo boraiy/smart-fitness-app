@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import 'login_page.dart';
 import 'model_inputs_page.dart';
+
 /// ============================================================
-/// FIT PRO - User Info Page
+/// FORMA AI - User Info Page
 /// ============================================================
 /// Onboarding:
 /// Step 1 → Body information
@@ -56,7 +58,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
   // Main Color
   // ==========================================================
 
-  static const Color neonGreen = Color(0xFF72FF00);
+  static const Color neonGreen = Color(0xFF86FF3C);
 
   // ==========================================================
   // Current Step
@@ -99,27 +101,35 @@ class _UserInfoPageState extends State<UserInfoPage> {
   /// Re-opening this screen from Home should show the saved answers instead
   /// of resetting the sliders to the demo values.
   Future<void> _loadSavedAnswers() async {
-    final profile = await ApiService.cachedProfile();
+    var profile = await ApiService.cachedProfile();
+    if (profile == null) {
+      final userId = widget.userId ?? await ApiService.userId();
+      if (userId != null) {
+        final result = await ApiService.fetchProfile(userId);
+        if (result.success && result.data is Map) {
+          profile = Map<String, dynamic>.from(result.data as Map);
+        }
+      }
+    }
     if (!mounted || profile == null) return;
+    final saved = profile;
 
     setState(() {
-      _height = ((profile['height_cm'] as num?)?.toDouble() ?? _height)
+      _height = ((saved['height_cm'] as num?)?.toDouble() ?? _height)
           .clamp(140.0, 220.0)
           .toDouble();
-      _weight = ((profile['weight_kg'] as num?)?.toDouble() ?? _weight)
+      _weight = ((saved['weight_kg'] as num?)?.toDouble() ?? _weight)
           .clamp(40.0, 150.0)
           .toDouble();
-      _age = ((profile['age'] as num?)?.toDouble() ?? _age)
+      _age = ((saved['age'] as num?)?.toDouble() ?? _age)
           .clamp(13.0, 80.0)
           .toDouble();
 
-      final savedGender =
-          profile['gender']?.toString().toLowerCase() ?? '';
+      final savedGender = saved['gender']?.toString().toLowerCase() ?? '';
       if (savedGender == 'female') _gender = 'Female';
       if (savedGender == 'male') _gender = 'Male';
 
-      final savedGoal =
-          profile['goal']?.toString().toLowerCase() ?? '';
+      final savedGoal = saved['goal']?.toString().toLowerCase() ?? '';
       if (savedGoal.contains('lose') || savedGoal == 'cutting') {
         _goal = 'Lose Weight';
       } else if (savedGoal.contains('build') ||
@@ -130,6 +140,8 @@ class _UserInfoPageState extends State<UserInfoPage> {
         _goal = 'Endurance';
       } else if (savedGoal.contains('flex')) {
         _goal = 'Flexibility';
+      } else if (savedGoal.contains('maint')) {
+        _goal = 'Maintenance';
       }
     });
   }
@@ -145,13 +157,25 @@ class _UserInfoPageState extends State<UserInfoPage> {
       _isSaving = true;
     });
 
-    // Auth is disabled for now. Use the guest id (or an existing session) so
-    // the onboarding data still reaches the model.
-    final userId =
-        widget.userId ?? await ApiService.userId() ?? ApiService.guestUserId;
+    final userId = widget.userId ?? await ApiService.userId();
+    if (userId == null || await ApiService.accessToken() == null) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LoginPage(
+            onLocaleChanged: widget.onLocaleChanged,
+            onThemeChanged: widget.onThemeChanged,
+          ),
+        ),
+        (route) => false,
+      );
+      return;
+    }
 
     final fullName =
-        widget.fullName ?? await ApiService.fullName() ?? 'Guest Athlete';
+        widget.fullName ?? await ApiService.fullName() ?? 'Athlete';
 
     debugPrint('[Onboarding] user=$userId name=$fullName');
     debugPrint(
@@ -198,13 +222,11 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final locale = Localizations.localeOf(context);
 
-    final isArabic =
-        locale.languageCode == 'ar';
+    final isArabic = locale.languageCode == 'ar';
 
     // ========================================================
     // Dynamic Colors
@@ -214,13 +236,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
         ? const Color(0xFF090909)
         : const Color(0xFFF5F8F5);
 
-    final cardColor = isDark
-        ? const Color(0xFF191919)
-        : Colors.white;
+    final cardColor = isDark ? const Color(0xFF191919) : Colors.white;
 
-    final primaryTextColor = isDark
-        ? Colors.white
-        : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
 
     final secondaryTextColor = isDark
         ? const Color(0xFF707070)
@@ -237,27 +255,16 @@ class _UserInfoPageState extends State<UserInfoPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
-              physics:
-              const BouncingScrollPhysics(),
+              physics: const BouncingScrollPhysics(),
 
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight:
-                  constraints.maxHeight,
-                ),
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
 
                 child: Padding(
-                  padding:
-                  const EdgeInsets.fromLTRB(
-                    20,
-                    20,
-                    20,
-                    12,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
 
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
 
                     children: [
                       // ==================================================
@@ -265,8 +272,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
                       // ==================================================
 
                       Align(
-                        alignment:
-                        Alignment.centerLeft,
+                        alignment: Alignment.centerLeft,
 
                         child: SizedBox(
                           width: 42,
@@ -279,48 +285,31 @@ class _UserInfoPageState extends State<UserInfoPage> {
                                   _currentStep--;
                                 });
                               } else {
-                                Navigator.pop(
-                                  context,
-                                );
+                                Navigator.pop(context);
                               }
                             },
 
-                            padding:
-                            EdgeInsets.zero,
+                            padding: EdgeInsets.zero,
 
                             icon: const Icon(
                               Icons.chevron_left,
-                              textDirection:
-                              TextDirection.ltr,
+                              textDirection: TextDirection.ltr,
                               size: 27,
                             ),
 
-                            color:
-                            primaryTextColor,
+                            color: primaryTextColor,
 
-                            style:
-                            IconButton.styleFrom(
-                              backgroundColor:
-                              cardColor,
+                            style: IconButton.styleFrom(
+                              backgroundColor: cardColor,
 
-                              side:
-                              BorderSide(
+                              side: BorderSide(
                                 color: isDark
-                                    ? const Color(
-                                  0xFF292929,
-                                )
-                                    : const Color(
-                                  0xFFDCE5DD,
-                                ),
+                                    ? const Color(0xFF292929)
+                                    : const Color(0xFFDCE5DD),
                               ),
 
-                              shape:
-                              RoundedRectangleBorder(
-                                borderRadius:
-                                BorderRadius
-                                    .circular(
-                                  12,
-                                ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
                           ),
@@ -332,10 +321,8 @@ class _UserInfoPageState extends State<UserInfoPage> {
                       // ==================================================
                       // PROGRESS
                       // ==================================================
-
                       _buildProgress(
-                        inactiveProgressColor:
-                        inactiveProgressColor,
+                        inactiveProgressColor: inactiveProgressColor,
                       ),
 
                       const SizedBox(height: 34),
@@ -343,51 +330,40 @@ class _UserInfoPageState extends State<UserInfoPage> {
                       // ==================================================
                       // CURRENT STEP
                       // ==================================================
-
                       if (_currentStep == 0)
                         _buildBodyStep(
                           isDark: isDark,
                           isArabic: isArabic,
                           cardColor: cardColor,
-                          primaryTextColor:
-                          primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                         )
                       else if (_currentStep == 1)
                         _buildGenderStep(
                           isDark: isDark,
                           isArabic: isArabic,
                           cardColor: cardColor,
-                          primaryTextColor:
-                          primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                         )
                       else
                         _buildGoalStep(
                           isDark: isDark,
                           isArabic: isArabic,
                           cardColor: cardColor,
-                          primaryTextColor:
-                          primaryTextColor,
-                          secondaryTextColor:
-                          secondaryTextColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
                         ),
 
                       // ==================================================
                       // SPACE
                       // ==================================================
-
                       const SizedBox(height: 30),
 
                       // ==================================================
                       // CONTINUE / LET'S GO BUTTON
                       // ==================================================
-
-                      _buildContinueButton(
-                        isArabic: isArabic,
-                      ),
+                      _buildContinueButton(isArabic: isArabic),
 
                       const SizedBox(height: 8),
                     ],
@@ -405,16 +381,13 @@ class _UserInfoPageState extends State<UserInfoPage> {
   // Progress Bar
   // ==========================================================
 
-  Widget _buildProgress({
-    required Color inactiveProgressColor,
-  }) {
+  Widget _buildProgress({required Color inactiveProgressColor}) {
     return Row(
       children: [
         Expanded(
           child: _progressLine(
             active: _currentStep >= 0,
-            inactiveColor:
-            inactiveProgressColor,
+            inactiveColor: inactiveProgressColor,
           ),
         ),
 
@@ -423,8 +396,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
         Expanded(
           child: _progressLine(
             active: _currentStep >= 1,
-            inactiveColor:
-            inactiveProgressColor,
+            inactiveColor: inactiveProgressColor,
           ),
         ),
 
@@ -433,39 +405,29 @@ class _UserInfoPageState extends State<UserInfoPage> {
         Expanded(
           child: _progressLine(
             active: _currentStep >= 2,
-            inactiveColor:
-            inactiveProgressColor,
+            inactiveColor: inactiveProgressColor,
           ),
         ),
       ],
     );
   }
 
-  Widget _progressLine({
-    required bool active,
-    required Color inactiveColor,
-  }) {
+  Widget _progressLine({required bool active, required Color inactiveColor}) {
     return Container(
       height: 3,
 
       decoration: BoxDecoration(
-        color: active
-            ? neonGreen
-            : inactiveColor,
+        color: active ? neonGreen : inactiveColor,
 
-        borderRadius:
-        BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(10),
 
         boxShadow: active
             ? [
-          BoxShadow(
-            color:
-            neonGreen.withValues(
-              alpha: 0.35,
-            ),
-            blurRadius: 6,
-          ),
-        ]
+                BoxShadow(
+                  color: neonGreen.withValues(alpha: 0.35),
+                  blurRadius: 6,
+                ),
+              ]
             : null,
       ),
     );
@@ -483,24 +445,18 @@ class _UserInfoPageState extends State<UserInfoPage> {
     required Color secondaryTextColor,
   }) {
     return Column(
-      crossAxisAlignment:
-      CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
 
       children: [
         Text(
-          isArabic
-              ? 'جسمك'
-              : 'Your Body',
+          isArabic ? 'جسمك' : 'Your Body',
 
-          textDirection: isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
 
           style: TextStyle(
             color: primaryTextColor,
             fontSize: 29,
-            fontWeight:
-            FontWeight.w900,
+            fontWeight: FontWeight.w900,
             height: 1.1,
           ),
         ),
@@ -512,15 +468,12 @@ class _UserInfoPageState extends State<UserInfoPage> {
               ? 'ساعدنا في تخصيص تجربتك'
               : 'Help us personalize your experience',
 
-          textDirection: isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
 
           style: TextStyle(
             color: secondaryTextColor,
             fontSize: 14,
-            fontWeight:
-            FontWeight.w500,
+            fontWeight: FontWeight.w500,
           ),
         ),
 
@@ -529,18 +482,12 @@ class _UserInfoPageState extends State<UserInfoPage> {
         // ======================================================
         // HEIGHT
         // ======================================================
-
         _buildSliderCard(
-          title: isArabic
-              ? 'الطول'
-              : 'HEIGHT',
+          title: isArabic ? 'الطول' : 'HEIGHT',
 
-          valueText:
-          '${_height.round()}',
+          valueText: '${_height.round()}',
 
-          unit: isArabic
-              ? 'سم'
-              : 'cm',
+          unit: isArabic ? 'سم' : 'cm',
 
           value: _height,
 
@@ -549,11 +496,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
           cardColor: cardColor,
 
-          primaryTextColor:
-          primaryTextColor,
+          primaryTextColor: primaryTextColor,
 
-          secondaryTextColor:
-          secondaryTextColor,
+          secondaryTextColor: secondaryTextColor,
 
           onChanged: (value) {
             setState(() {
@@ -567,18 +512,12 @@ class _UserInfoPageState extends State<UserInfoPage> {
         // ======================================================
         // WEIGHT
         // ======================================================
-
         _buildSliderCard(
-          title: isArabic
-              ? 'الوزن'
-              : 'WEIGHT',
+          title: isArabic ? 'الوزن' : 'WEIGHT',
 
-          valueText:
-          '${_weight.round()}',
+          valueText: '${_weight.round()}',
 
-          unit: isArabic
-              ? 'كجم'
-              : 'kg',
+          unit: isArabic ? 'كجم' : 'kg',
 
           value: _weight,
 
@@ -587,11 +526,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
           cardColor: cardColor,
 
-          primaryTextColor:
-          primaryTextColor,
+          primaryTextColor: primaryTextColor,
 
-          secondaryTextColor:
-          secondaryTextColor,
+          secondaryTextColor: secondaryTextColor,
 
           onChanged: (value) {
             setState(() {
@@ -605,14 +542,10 @@ class _UserInfoPageState extends State<UserInfoPage> {
         // ======================================================
         // AGE
         // ======================================================
-
         _buildSliderCard(
-          title: isArabic
-              ? 'العمر'
-              : 'AGE',
+          title: isArabic ? 'العمر' : 'AGE',
 
-          valueText:
-          '${_age.round()}',
+          valueText: '${_age.round()}',
 
           unit: '',
 
@@ -623,11 +556,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
           cardColor: cardColor,
 
-          primaryTextColor:
-          primaryTextColor,
+          primaryTextColor: primaryTextColor,
 
-          secondaryTextColor:
-          secondaryTextColor,
+          secondaryTextColor: secondaryTextColor,
 
           onChanged: (value) {
             setState(() {
@@ -658,69 +589,48 @@ class _UserInfoPageState extends State<UserInfoPage> {
     return Container(
       width: double.infinity,
 
-      padding:
-      const EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        12,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
 
       decoration: BoxDecoration(
         color: cardColor,
 
-        borderRadius:
-        BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(22),
 
-        border: Border.all(
-          color: Colors.white
-              .withValues(
-            alpha: 0.025,
-          ),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.025)),
       ),
 
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
           Row(
-            mainAxisAlignment:
-            MainAxisAlignment
-                .spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
-            crossAxisAlignment:
-            CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
 
             children: [
               Text(
                 title,
 
                 style: TextStyle(
-                  color:
-                  secondaryTextColor,
+                  color: secondaryTextColor,
                   fontSize: 13,
-                  fontWeight:
-                  FontWeight.w800,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: 0.5,
                 ),
               ),
 
               Row(
-                crossAxisAlignment:
-                CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.end,
 
                 children: [
                   Text(
                     valueText,
 
-                    style:
-                    const TextStyle(
+                    style: const TextStyle(
                       color: neonGreen,
                       fontSize: 23,
-                      fontWeight:
-                      FontWeight.w900,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
 
@@ -728,20 +638,15 @@ class _UserInfoPageState extends State<UserInfoPage> {
                     const SizedBox(width: 5),
 
                     Padding(
-                      padding:
-                      const EdgeInsets.only(
-                        bottom: 2,
-                      ),
+                      padding: const EdgeInsets.only(bottom: 2),
 
                       child: Text(
                         unit,
 
-                        style:
-                        const TextStyle(
+                        style: const TextStyle(
                           color: neonGreen,
                           fontSize: 13,
-                          fontWeight:
-                          FontWeight.w800,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -754,36 +659,20 @@ class _UserInfoPageState extends State<UserInfoPage> {
           const SizedBox(height: 10),
 
           SliderTheme(
-            data:
-            SliderTheme.of(context)
-                .copyWith(
-              activeTrackColor:
-              neonGreen,
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: neonGreen,
 
-              inactiveTrackColor:
-              const Color(
-                0xFF555555,
-              ),
+              inactiveTrackColor: const Color(0xFF555555),
 
-              thumbColor:
-              neonGreen,
+              thumbColor: neonGreen,
 
-              overlayColor:
-              neonGreen.withValues(
-                alpha: 0.12,
-              ),
+              overlayColor: neonGreen.withValues(alpha: 0.12),
 
               trackHeight: 4,
 
-              thumbShape:
-              const RoundSliderThumbShape(
-                enabledThumbRadius: 8,
-              ),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
 
-              overlayShape:
-              const RoundSliderOverlayShape(
-                overlayRadius: 16,
-              ),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
             ),
 
             child: Slider(
@@ -797,22 +686,17 @@ class _UserInfoPageState extends State<UserInfoPage> {
           // ====================================================
           // MIN / MAX VALUES
           // ====================================================
-
           Row(
-            mainAxisAlignment:
-            MainAxisAlignment
-                .spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
             children: [
               Text(
                 '${min.round()}',
 
                 style: TextStyle(
-                  color:
-                  secondaryTextColor,
+                  color: secondaryTextColor,
                   fontSize: 10,
-                  fontWeight:
-                  FontWeight.w600,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
 
@@ -820,11 +704,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
                 '${max.round()}',
 
                 style: TextStyle(
-                  color:
-                  secondaryTextColor,
+                  color: secondaryTextColor,
                   fontSize: 10,
-                  fontWeight:
-                  FontWeight.w600,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -846,24 +728,18 @@ class _UserInfoPageState extends State<UserInfoPage> {
     required Color secondaryTextColor,
   }) {
     return Column(
-      crossAxisAlignment:
-      CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
 
       children: [
         Text(
-          isArabic
-              ? 'الجنس'
-              : 'Gender',
+          isArabic ? 'الجنس' : 'Gender',
 
-          textDirection: isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
 
           style: TextStyle(
             color: primaryTextColor,
             fontSize: 29,
-            fontWeight:
-            FontWeight.w900,
+            fontWeight: FontWeight.w900,
           ),
         ),
 
@@ -874,15 +750,12 @@ class _UserInfoPageState extends State<UserInfoPage> {
               ? 'يساعدنا ذلك في تحديد أهداف السعرات الحرارية الخاصة بك'
               : 'This helps calibrate your calorie targets',
 
-          textDirection: isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
 
           style: TextStyle(
             color: secondaryTextColor,
             fontSize: 14,
-            fontWeight:
-            FontWeight.w500,
+            fontWeight: FontWeight.w500,
           ),
         ),
 
@@ -892,20 +765,15 @@ class _UserInfoPageState extends State<UserInfoPage> {
           children: [
             Expanded(
               child: _buildGenderCard(
-                isSelected:
-                _gender == 'Male',
+                isSelected: _gender == 'Male',
 
                 emoji: '♂️',
 
-                title: isArabic
-                    ? 'ذكر'
-                    : 'Male',
+                title: isArabic ? 'ذكر' : 'Male',
 
-                cardColor:
-                cardColor,
+                cardColor: cardColor,
 
-                primaryTextColor:
-                primaryTextColor,
+                primaryTextColor: primaryTextColor,
 
                 onTap: () {
                   setState(() {
@@ -919,20 +787,15 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
             Expanded(
               child: _buildGenderCard(
-                isSelected:
-                _gender == 'Female',
+                isSelected: _gender == 'Female',
 
                 emoji: '♀️',
 
-                title: isArabic
-                    ? 'أنثى'
-                    : 'Female',
+                title: isArabic ? 'أنثى' : 'Female',
 
-                cardColor:
-                cardColor,
+                cardColor: cardColor,
 
-                primaryTextColor:
-                primaryTextColor,
+                primaryTextColor: primaryTextColor,
 
                 onTap: () {
                   setState(() {
@@ -963,46 +826,27 @@ class _UserInfoPageState extends State<UserInfoPage> {
       onTap: onTap,
 
       child: AnimatedContainer(
-        duration:
-        const Duration(
-          milliseconds: 180,
-        ),
+        duration: const Duration(milliseconds: 180),
 
         height: 162,
 
         decoration: BoxDecoration(
-          color: isSelected
-              ? neonGreen.withValues(
-            alpha: 0.12,
-          )
-              : cardColor,
+          color: isSelected ? neonGreen.withValues(alpha: 0.12) : cardColor,
 
-          borderRadius:
-          BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(23),
 
           border: Border.all(
-            color: isSelected
-                ? neonGreen
-                : Colors.transparent,
+            color: isSelected ? neonGreen : Colors.transparent,
 
-            width:
-            isSelected ? 2 : 1,
+            width: isSelected ? 2 : 1,
           ),
         ),
 
         child: Column(
-          mainAxisAlignment:
-          MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
 
           children: [
-            Text(
-              emoji,
-
-              style:
-              const TextStyle(
-                fontSize: 42,
-              ),
-            ),
+            Text(emoji, style: const TextStyle(fontSize: 42)),
 
             const SizedBox(height: 17),
 
@@ -1010,14 +854,11 @@ class _UserInfoPageState extends State<UserInfoPage> {
               title,
 
               style: TextStyle(
-                color: isSelected
-                    ? neonGreen
-                    : primaryTextColor,
+                color: isSelected ? neonGreen : primaryTextColor,
 
                 fontSize: 14,
 
-                fontWeight:
-                FontWeight.w800,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
@@ -1038,24 +879,18 @@ class _UserInfoPageState extends State<UserInfoPage> {
     required Color secondaryTextColor,
   }) {
     return Column(
-      crossAxisAlignment:
-      CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
 
       children: [
         Text(
-          isArabic
-              ? 'هدفك'
-              : 'Your Goal',
+          isArabic ? 'هدفك' : 'Your Goal',
 
-          textDirection: isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
 
           style: TextStyle(
             color: primaryTextColor,
             fontSize: 29,
-            fontWeight:
-            FontWeight.w900,
+            fontWeight: FontWeight.w900,
           ),
         ),
 
@@ -1066,15 +901,12 @@ class _UserInfoPageState extends State<UserInfoPage> {
               ? 'اختر الهدف الذي تريد تحقيقه'
               : 'Choose the goal you want to achieve',
 
-          textDirection: isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
 
           style: TextStyle(
             color: secondaryTextColor,
             fontSize: 14,
-            fontWeight:
-            FontWeight.w500,
+            fontWeight: FontWeight.w500,
           ),
         ),
 
@@ -1086,12 +918,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: _buildGoalCard(
                 goal: 'Lose Weight',
                 emoji: '🔥',
-                title: isArabic
-                    ? 'خسارة الوزن'
-                    : 'Lose Weight',
+                title: isArabic ? 'خسارة الوزن' : 'Lose Weight',
                 cardColor: cardColor,
-                primaryTextColor:
-                primaryTextColor,
+                primaryTextColor: primaryTextColor,
               ),
             ),
 
@@ -1101,12 +930,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: _buildGoalCard(
                 goal: 'Build Muscle',
                 emoji: '💪',
-                title: isArabic
-                    ? 'بناء العضلات'
-                    : 'Build Muscle',
+                title: isArabic ? 'بناء العضلات' : 'Build Muscle',
                 cardColor: cardColor,
-                primaryTextColor:
-                primaryTextColor,
+                primaryTextColor: primaryTextColor,
               ),
             ),
           ],
@@ -1120,12 +946,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: _buildGoalCard(
                 goal: 'Endurance',
                 emoji: '🏃',
-                title: isArabic
-                    ? 'التحمل'
-                    : 'Endurance',
+                title: isArabic ? 'التحمل' : 'Endurance',
                 cardColor: cardColor,
-                primaryTextColor:
-                primaryTextColor,
+                primaryTextColor: primaryTextColor,
               ),
             ),
 
@@ -1135,12 +958,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: _buildGoalCard(
                 goal: 'Flexibility',
                 emoji: '🧘',
-                title: isArabic
-                    ? 'المرونة'
-                    : 'Flexibility',
+                title: isArabic ? 'المرونة' : 'Flexibility',
                 cardColor: cardColor,
-                primaryTextColor:
-                primaryTextColor,
+                primaryTextColor: primaryTextColor,
               ),
             ),
           ],
@@ -1160,8 +980,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
     required Color cardColor,
     required Color primaryTextColor,
   }) {
-    final isSelected =
-        _goal == goal;
+    final isSelected = _goal == goal;
 
     return GestureDetector(
       onTap: () {
@@ -1171,64 +990,41 @@ class _UserInfoPageState extends State<UserInfoPage> {
       },
 
       child: AnimatedContainer(
-        duration:
-        const Duration(
-          milliseconds: 180,
-        ),
+        duration: const Duration(milliseconds: 180),
 
         height: 145,
 
         decoration: BoxDecoration(
-          color: isSelected
-              ? neonGreen.withValues(
-            alpha: 0.12,
-          )
-              : cardColor,
+          color: isSelected ? neonGreen.withValues(alpha: 0.12) : cardColor,
 
-          borderRadius:
-          BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(24),
 
           border: Border.all(
-            color: isSelected
-                ? neonGreen
-                : Colors.transparent,
+            color: isSelected ? neonGreen : Colors.transparent,
 
-            width:
-            isSelected ? 2 : 1,
+            width: isSelected ? 2 : 1,
           ),
         ),
 
         child: Column(
-          mainAxisAlignment:
-          MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
 
           children: [
-            Text(
-              emoji,
-
-              style:
-              const TextStyle(
-                fontSize: 38,
-              ),
-            ),
+            Text(emoji, style: const TextStyle(fontSize: 38)),
 
             const SizedBox(height: 14),
 
             Text(
               title,
 
-              textAlign:
-              TextAlign.center,
+              textAlign: TextAlign.center,
 
               style: TextStyle(
-                color: isSelected
-                    ? neonGreen
-                    : primaryTextColor,
+                color: isSelected ? neonGreen : primaryTextColor,
 
                 fontSize: 13,
 
-                fontWeight:
-                FontWeight.w800,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
@@ -1241,11 +1037,8 @@ class _UserInfoPageState extends State<UserInfoPage> {
   // Continue / Final Button
   // ==========================================================
 
-  Widget _buildContinueButton({
-    required bool isArabic,
-  }) {
-    final isLastStep =
-        _currentStep == 2;
+  Widget _buildContinueButton({required bool isArabic}) {
+    final isLastStep = _currentStep == 2;
 
     return SizedBox(
       width: double.infinity,
@@ -1254,22 +1047,17 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius:
-          BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(18),
 
           boxShadow: [
             BoxShadow(
-              color:
-              neonGreen.withValues(
-                alpha: 0.22,
-              ),
+              color: neonGreen.withValues(alpha: 0.22),
 
               blurRadius: 24,
 
               spreadRadius: 1,
 
-              offset:
-              const Offset(0, 8),
+              offset: const Offset(0, 8),
             ),
           ],
         ),
@@ -1278,91 +1066,77 @@ class _UserInfoPageState extends State<UserInfoPage> {
           onPressed: _isSaving
               ? null
               : () {
-            // ==================================================
-            // STEP 1 → STEP 2
-            // ==================================================
+                  // ==================================================
+                  // STEP 1 → STEP 2
+                  // ==================================================
 
-            if (_currentStep == 0) {
-              setState(() {
-                _currentStep = 1;
-              });
+                  if (_currentStep == 0) {
+                    setState(() {
+                      _currentStep = 1;
+                    });
 
-              return;
-            }
+                    return;
+                  }
 
-            // ==================================================
-            // STEP 2 → STEP 3
-            // ==================================================
+                  // ==================================================
+                  // STEP 2 → STEP 3
+                  // ==================================================
 
-            if (_currentStep == 1) {
-              setState(() {
-                _currentStep = 2;
-              });
+                  if (_currentStep == 1) {
+                    setState(() {
+                      _currentStep = 2;
+                    });
 
-              return;
-            }
+                    return;
+                  }
 
-            // ==================================================
-            // STEP 3 → SAVE PROFILE → DASHBOARD
-            // ==================================================
+                  // ==================================================
+                  // STEP 3 → SAVE PROFILE → DASHBOARD
+                  // ==================================================
 
-            if (isLastStep) {
-              _finishOnboarding();
-            }
-          },
+                  if (isLastStep) {
+                    _finishOnboarding();
+                  }
+                },
 
-          style:
-          ElevatedButton.styleFrom(
-            backgroundColor:
-            neonGreen,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: neonGreen,
 
-            foregroundColor:
-            Colors.black,
+            foregroundColor: Colors.black,
 
             elevation: 0,
 
-            shape:
-            RoundedRectangleBorder(
-              borderRadius:
-              BorderRadius.circular(
-                18,
-              ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
             ),
           ),
 
           child: _isSaving
               ? const SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: Colors.black,
-            ),
-          )
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.black,
+                  ),
+                )
               : Text(
-            isLastStep
-                ? (isArabic
-                ? 'هيا بنا! 🚀'
-                : "Let's Go! 🚀")
-                : (isArabic
-                ? 'متابعة →'
-                : 'Continue →'),
+                  isLastStep
+                      ? (isArabic ? 'هيا بنا! 🚀' : "Let's Go! 🚀")
+                      : (isArabic ? 'متابعة →' : 'Continue →'),
 
-            textDirection:
-            isArabic
-                ? TextDirection.rtl
-                : TextDirection.ltr,
+                  textDirection: isArabic
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
 
-            style:
-            const TextStyle(
-              color: Colors.black,
+                  style: const TextStyle(
+                    color: Colors.black,
 
-              fontSize: 15,
+                    fontSize: 15,
 
-              fontWeight:
-              FontWeight.w900,
-            ),
-          ),
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
         ),
       ),
     );

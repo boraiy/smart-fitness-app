@@ -3,24 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../widgets/forma_bottom_nav.dart';
 
-/// ============================================================
-/// FIT PRO - AI Coach Page
-/// ============================================================
-/// صفحة الـ AI Coach / AI Chatbot.
-///
-/// حاليًا:
-/// - تصميم Chat UI
-/// - رسائل المستخدم والـ AI
-/// - Input لإرسال الرسائل
-/// - رد تجريبي تلقائي
-///
-/// لاحقًا:
-/// - توصيل الصفحة بـ AI API حقيقي.
-/// ============================================================
+/// FORMA AI - AI Coach (chatbot). Prominent centre tab + FAB everywhere.
+/// Talks to POST /api/v1/ai/chat with the signed-in user's profile; the
+/// chat session id is persisted per user and cleared on sign-out.
 
 class AICoachPage extends StatefulWidget {
-  const AICoachPage({super.key});
+  final ValueChanged<Locale>? onLocaleChanged;
+  final VoidCallback? onThemeChanged;
+
+  const AICoachPage({super.key, this.onLocaleChanged, this.onThemeChanged});
 
   @override
   State<AICoachPage> createState() => _AICoachPageState();
@@ -35,11 +28,9 @@ class _AICoachPageState extends State<AICoachPage> {
   // Controllers
   // ==========================================================
 
-  final TextEditingController _messageController =
-  TextEditingController();
+  final TextEditingController _messageController = TextEditingController();
 
-  final ScrollController _scrollController =
-  ScrollController();
+  final ScrollController _scrollController = ScrollController();
 
   // ==========================================================
   // Messages & Session
@@ -57,6 +48,7 @@ class _AICoachPageState extends State<AICoachPage> {
   }
 
   Future<void> _initWelcome() async {
+    _sessionId = await ApiService.chatSessionId();
     final name = await ApiService.fullName();
     if (!mounted) return;
     _userName = (name ?? '').trim();
@@ -75,18 +67,18 @@ class _AICoachPageState extends State<AICoachPage> {
 
   String _welcomeText({required bool isReset}) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final displayName = _userName.isEmpty || _userName == 'Guest Athlete'
+    final displayName = _userName.isEmpty
         ? (isArabic ? 'يا بطل' : 'champ')
         : _userName;
 
     if (isArabic) {
       return isReset
           ? "أهلاً $displayName! 👋 تم بدء محادثة جديدة. اسألني عن سعراتك، جدولك، بدائل الأكل، أو تصحيح أي تمرين! 💪"
-          : "أهلاً $displayName! 👋 أنا مدربك الذكي في **Fit Pro**.\nاسألني عن سعراتك والماكروز، الأكلات المصرية وبدائلها، تمارين الجيم والمنزل، أو تصحيح التكنيك!";
+          : "أهلاً $displayName! 👋 أنا مدربك الذكي في **Forma AI**.\nاسألني عن سعراتك والماكروز، الأكلات المصرية وبدائلها، تمارين الجيم والمنزل، أو تصحيح التكنيك!";
     }
     return isReset
         ? "Hey $displayName! 👋 Fresh session started. How can I help you train or eat better today?"
-        : "Hey $displayName! 👋 I'm your **Fit Pro AI Coach**.\nAsk me about your daily calories & macros, Egyptian food swaps, gym/home workouts, or exercise form fixes!";
+        : "Hey $displayName! 👋 I'm your **Forma AI AI Coach**.\nAsk me about your daily calories & macros, Egyptian food swaps, gym/home workouts, or exercise form fixes!";
   }
 
   // ==========================================================
@@ -100,11 +92,7 @@ class _AICoachPageState extends State<AICoachPage> {
 
     setState(() {
       _messages.add(
-        _ChatMessage(
-          text: text,
-          isUser: true,
-          time: _currentTime(),
-        ),
+        _ChatMessage(text: text, isUser: true, time: _currentTime()),
       );
 
       _messageController.clear();
@@ -125,6 +113,7 @@ class _AICoachPageState extends State<AICoachPage> {
     if (oldSession != null && oldSession.isNotEmpty) {
       unawaited(ApiService.clearChatSession(oldSession));
     }
+    ApiService.saveChatSessionId(null);
     setState(() {
       _sessionId = null;
       _messages.clear();
@@ -148,11 +137,18 @@ class _AICoachPageState extends State<AICoachPage> {
 
     final userId = await ApiService.userId();
     final profile = await ApiService.cachedProfile();
+    final location = await ApiService.cachedTrainingLocation();
+    final lastCv = await ApiService.lastCvResult();
+    final context = <String, dynamic>{
+      ...?profile,
+      'training_location': location,
+      if (lastCv != null) 'last_vision_result': lastCv,
+    };
     final result = await ApiService.chat(
       text,
       sessionId: _sessionId,
       userId: userId,
-      userProfile: profile,
+      userProfile: context,
     );
 
     if (!mounted) return;
@@ -163,13 +159,16 @@ class _AICoachPageState extends State<AICoachPage> {
     if (result.success) {
       final data = result.data;
       if (data is Map) {
-        reply = data['response']?.toString() ??
+        reply =
+            data['response']?.toString() ??
             'Got it! Keep training consistently and progressively overload.';
         if (data['session_id'] != null) {
           _sessionId = data['session_id'].toString();
+          ApiService.saveChatSessionId(_sessionId);
         }
       } else {
-        reply = data?.toString() ??
+        reply =
+            data?.toString() ??
             'Got it! Keep training consistently and progressively overload.';
       }
     } else {
@@ -178,11 +177,7 @@ class _AICoachPageState extends State<AICoachPage> {
 
     setState(() {
       _messages.add(
-        _ChatMessage(
-          text: reply,
-          isUser: false,
-          time: _currentTime(),
-        ),
+        _ChatMessage(text: reply, isUser: false, time: _currentTime()),
       );
     });
 
@@ -190,26 +185,16 @@ class _AICoachPageState extends State<AICoachPage> {
   }
 
   String _getOfflineFallback(String text) {
-    final q = text.toLowerCase();
-    final serverHint = "\n\n⚠️ *(Offline mode — tap the server icon above to verify backend URL: ${ApiService.baseUrl})*";
-    if (q.contains('سعر') || q.contains('calorie') || q.contains('احسب') || q.contains('وزن') || q.contains('سعرات')) {
-      return "🎯 **حساب السعرات والماكروز بدقة:**\n"
-          "وفقاً لمعادلة Mifflin-St Jeor، يتم حساب السعرات بناءً على العمر، الطول، الوزن، ومستوى النشاط.\n"
-          "مثال لوزن 75 كجم وهدف التضخيم: تحتاج تقريباً 2400-2600 سعرة حرارية مع 150 جرام بروتين يومياً. 💪$serverHint";
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final serverHint = isArabic
+        ? "\n\n⚠️ المدرب مش متصل بالسيرفر دلوقتي (${ApiService.baseUrl}). اضغط أيقونة السيرفر فوق عشان تتأكد من الرابط، وحاول تاني."
+        : "\n\n⚠️ The coach cannot reach the server (${ApiService.baseUrl}). Tap the server icon above to verify the URL, then try again.";
+    if (isArabic) {
+      return "مش هقدر أجاوب بدقة من غير السيرفر، ومش هخترع أرقام. "
+          "أول ما الاتصال يرجع هحسب على بياناتك الحقيقية وأرد على سؤالك.$serverHint";
     }
-    if (q.contains('تمرين') || q.contains('عضلة') || q.contains('صدر') || q.contains('ظهر') || q.contains('باي') || q.contains('تراي') || q.contains('سكوات') || q.contains('workout') || q.contains('chest') || q.contains('squat')) {
-      return "🏋️ **إرشادات التدريب الفعّال:**\n"
-          "- احرص على الإحماء الجيد لمدة 5-10 دقائق.\n"
-          "- طبق مبدأ التحكم بالحركة (Eccentric phase) وابتعد عن التسرع.\n"
-          "- التزم بمبدأ الحمل الزائد التدريجي (Progressive Overload) لضمان النمو العضلي المستمر. 🔥$serverHint";
-    }
-    if (q.contains('اكل') || q.contains('طعام') || q.contains('بروتين') || q.contains('بديل') || q.contains('فراخ') || q.contains('بيض') || q.contains('شوفان') || q.contains('food') || q.contains('alternative')) {
-      return "🥗 **التغذية والمصادر المعتمدة:**\n"
-          "- **البروتين:** صدور الدجاج (31 جم بروتين لكل 100 جم)، البيض، والجبن القريش.\n"
-          "- **الكاربوهيدرات:** الشوفان، الأرز، والبطاطس.\n"
-          "- احرص على شرب 3-4 لتر ماء يومياً وتوزيع وجباتك على 4-5 مرات.$serverHint";
-    }
-    return "أهلاً بك يا بطل! 🌟 السيرفر غير متصل حالياً على `${ApiService.baseUrl}`.\nتأكد من تشغيل الباك إند أو اضغط أيقونة السيرفر بالأعلى لتحديث عنوان الـ IP.$serverHint";
+    return "I can't answer accurately while offline, and I won't invent numbers. "
+        "Once the connection is back I'll use your real profile data.$serverHint";
   }
 
   // ==========================================================
@@ -219,15 +204,11 @@ class _AICoachPageState extends State<AICoachPage> {
   String _currentTime() {
     final now = TimeOfDay.now();
 
-    final hour = now.hourOfPeriod == 0
-        ? 12
-        : now.hourOfPeriod;
+    final hour = now.hourOfPeriod == 0 ? 12 : now.hourOfPeriod;
 
-    final minute =
-    now.minute.toString().padLeft(2, '0');
+    final minute = now.minute.toString().padLeft(2, '0');
 
-    final period =
-    now.period == DayPeriod.am ? 'AM' : 'PM';
+    final period = now.period == DayPeriod.am ? 'AM' : 'PM';
 
     return '$hour:$minute $period';
   }
@@ -237,18 +218,15 @@ class _AICoachPageState extends State<AICoachPage> {
   // ==========================================================
 
   void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback(
-          (_) {
-        if (!_scrollController.hasClients) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
 
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration:
-          const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      },
-    );
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   // ==========================================================
@@ -273,11 +251,8 @@ class _AICoachPageState extends State<AICoachPage> {
     // Theme
     // ========================================================
 
-    final isDark =
-        Theme.of(context).brightness ==
-            Brightness.dark;
-    final isArabic =
-        Localizations.localeOf(context).languageCode == 'ar';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     // ========================================================
     // Colors
@@ -287,13 +262,9 @@ class _AICoachPageState extends State<AICoachPage> {
         ? const Color(0xFF080908)
         : const Color(0xFFF5F8F5);
 
-    final cardColor = isDark
-        ? const Color(0xFF191A19)
-        : Colors.white;
+    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
 
-    final primaryTextColor = isDark
-        ? Colors.white
-        : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
 
     final secondaryTextColor = isDark
         ? Colors.white54
@@ -305,11 +276,15 @@ class _AICoachPageState extends State<AICoachPage> {
 
     return Scaffold(
       backgroundColor: backgroundColor,
+      bottomNavigationBar: FormaBottomNavBar(
+        currentIndex: FormaBottomNavBar.coachIndex,
+        onLocaleChanged: widget.onLocaleChanged,
+        onThemeChanged: widget.onThemeChanged,
+      ),
 
       // ======================================================
       // BODY
       // ======================================================
-
       body: SafeArea(
         child: Column(
           children: [
@@ -321,38 +296,28 @@ class _AICoachPageState extends State<AICoachPage> {
               isDark: isDark,
               isArabic: isArabic,
               cardColor: cardColor,
-              primaryTextColor:
-              primaryTextColor,
-              secondaryTextColor:
-              secondaryTextColor,
+              primaryTextColor: primaryTextColor,
+              secondaryTextColor: secondaryTextColor,
               borderColor: borderColor,
               onClear: _clearChat,
-              onServerSettings: () => ApiService.showServerSettingsDialog(context),
+              onServerSettings: () =>
+                  ApiService.showServerSettingsDialog(context),
             ),
 
             // ==================================================
             // CHAT
             // ==================================================
-
             Expanded(
               child: ListView.builder(
                 controller: _scrollController,
 
-                physics:
-                const BouncingScrollPhysics(),
+                physics: const BouncingScrollPhysics(),
 
-                padding:
-                const EdgeInsets.fromLTRB(
-                  20,
-                  18,
-                  20,
-                  18,
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
 
                 itemCount: _messages.length + (_isTyping ? 1 : 0),
 
-                itemBuilder:
-                    (context, index) {
+                itemBuilder: (context, index) {
                   if (index == _messages.length) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -362,14 +327,11 @@ class _AICoachPageState extends State<AICoachPage> {
                             width: 32,
                             height: 32,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF72FF00),
+                              color: const Color(0xFF86FF3C),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Center(
-                              child: Text(
-                                '🤖',
-                                style: TextStyle(fontSize: 17),
-                              ),
+                              child: Text('🤖', style: TextStyle(fontSize: 17)),
                             ),
                           ),
                           const SizedBox(width: 9),
@@ -391,7 +353,7 @@ class _AICoachPageState extends State<AICoachPage> {
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Color(0xFF72FF00),
+                                    color: Color(0xFF86FF3C),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -412,17 +374,14 @@ class _AICoachPageState extends State<AICoachPage> {
                     );
                   }
 
-                  final message =
-                  _messages[index];
+                  final message = _messages[index];
 
                   return _ChatBubble(
                     message: message,
                     isDark: isDark,
                     cardColor: cardColor,
-                    primaryTextColor:
-                    primaryTextColor,
-                    secondaryTextColor:
-                    secondaryTextColor,
+                    primaryTextColor: primaryTextColor,
+                    secondaryTextColor: secondaryTextColor,
                   );
                 },
               ),
@@ -431,7 +390,6 @@ class _AICoachPageState extends State<AICoachPage> {
             // ==================================================
             // SUGGESTION CHIPS
             // ==================================================
-
             _SuggestionChips(onSelected: _onSuggestionTap),
 
             const SizedBox(height: 8),
@@ -439,18 +397,14 @@ class _AICoachPageState extends State<AICoachPage> {
             // ==================================================
             // MESSAGE INPUT
             // ==================================================
-
             _MessageInput(
-              controller:
-              _messageController,
+              controller: _messageController,
               isDark: isDark,
               isArabic: isArabic,
               cardColor: cardColor,
               borderColor: borderColor,
-              primaryTextColor:
-              primaryTextColor,
-              secondaryTextColor:
-              secondaryTextColor,
+              primaryTextColor: primaryTextColor,
+              secondaryTextColor: secondaryTextColor,
               onSend: _sendMessage,
             ),
           ],
@@ -490,23 +444,12 @@ class _AIHeader extends StatelessWidget {
     return Container(
       width: double.infinity,
 
-      padding:
-      const EdgeInsets.fromLTRB(
-        14,
-        12,
-        20,
-        12,
-      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 20, 12),
 
       decoration: BoxDecoration(
         color: cardColor,
 
-        border: Border(
-          bottom: BorderSide(
-            color: borderColor,
-            width: 1,
-          ),
-        ),
+        border: Border(bottom: BorderSide(color: borderColor, width: 1)),
       ),
 
       child: Row(
@@ -521,7 +464,7 @@ class _AIHeader extends StatelessWidget {
 
             child: IconButton(
               onPressed: () {
-                Navigator.pop(context);
+                Navigator.maybePop(context);
               },
 
               padding: EdgeInsets.zero,
@@ -531,27 +474,21 @@ class _AIHeader extends StatelessWidget {
                 Icons.chevron_left,
 
                 // يمنع Flutter من قلب السهم في العربي
-                textDirection:
-                TextDirection.ltr,
+                textDirection: TextDirection.ltr,
 
                 size: 28,
               ),
 
-              color:
-              primaryTextColor,
+              color: primaryTextColor,
 
-              style:
-              IconButton.styleFrom(
-                backgroundColor:
-                Colors.transparent,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.transparent,
 
                 padding: EdgeInsets.zero,
 
-                minimumSize:
-                const Size(40, 40),
+                minimumSize: const Size(40, 40),
 
-                tapTargetSize:
-                MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
           ),
@@ -561,25 +498,18 @@ class _AIHeader extends StatelessWidget {
           // ==================================================
           // AI ICON
           // ==================================================
-
           Container(
             width: 43,
             height: 43,
 
             decoration: BoxDecoration(
-              color:
-              const Color(0xFF72FF00),
+              color: const Color(0xFF86FF3C),
 
-              borderRadius:
-              BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(13),
 
               boxShadow: [
                 BoxShadow(
-                  color:
-                  const Color(0xFF72FF00)
-                      .withValues(
-                    alpha: 0.18,
-                  ),
+                  color: const Color(0xFF86FF3C).withValues(alpha: 0.18),
 
                   blurRadius: 14,
                 ),
@@ -587,14 +517,7 @@ class _AIHeader extends StatelessWidget {
             ),
 
             child: const Center(
-              child: Text(
-                '🤖',
-
-                style:
-                TextStyle(
-                  fontSize: 23,
-                ),
-              ),
+              child: Text('🤖', style: TextStyle(fontSize: 23)),
             ),
           ),
 
@@ -603,24 +526,20 @@ class _AIHeader extends StatelessWidget {
           // ==================================================
           // TITLE
           // ==================================================
-
           Expanded(
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
                 Text(
-                  'FitPro AI Coach',
+                  'Forma AI Coach',
 
                   style: TextStyle(
-                    color:
-                    primaryTextColor,
+                    color: primaryTextColor,
 
                     fontSize: 16,
 
-                    fontWeight:
-                    FontWeight.w900,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
 
@@ -632,34 +551,26 @@ class _AIHeader extends StatelessWidget {
                       width: 6,
                       height: 6,
 
-                      decoration:
-                      const BoxDecoration(
-                        color:
-                        Color(0xFF72FF00),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF86FF3C),
 
-                        shape:
-                        BoxShape.circle,
+                        shape: BoxShape.circle,
                       ),
                     ),
 
-                    const SizedBox(
-                      width: 5,
-                    ),
+                    const SizedBox(width: 5),
 
                     Text(
                       isArabic
                           ? 'متصل · مدرب الذكاء الاصطناعي'
                           : 'Online · Powered by AI RAG',
 
-                      style:
-                      const TextStyle(
-                        color:
-                        Color(0xFF72FF00),
+                      style: const TextStyle(
+                        color: Color(0xFF86FF3C),
 
                         fontSize: 11,
 
-                        fontWeight:
-                        FontWeight.w500,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -719,9 +630,14 @@ class _SuggestionChips extends StatelessWidget {
         itemBuilder: (context, index) {
           final text = suggestions[index];
           return ActionChip(
-            label: Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-            backgroundColor: const Color(0xFF72FF00).withValues(alpha: 0.15),
-            side: BorderSide(color: const Color(0xFF72FF00).withValues(alpha: 0.3)),
+            label: Text(
+              text,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+            backgroundColor: const Color(0xFF86FF3C).withValues(alpha: 0.15),
+            side: BorderSide(
+              color: const Color(0xFF86FF3C).withValues(alpha: 0.3),
+            ),
             onPressed: () => onSelected(text),
           );
         },
@@ -771,19 +687,14 @@ class _ChatBubble extends StatelessWidget {
     final isUser = message.isUser;
 
     return Padding(
-      padding:
-      const EdgeInsets.only(
-        bottom: 16,
-      ),
+      padding: const EdgeInsets.only(bottom: 16),
 
       child: Row(
-        mainAxisAlignment:
-        isUser
+        mainAxisAlignment: isUser
             ? MainAxisAlignment.end
             : MainAxisAlignment.start,
 
-        crossAxisAlignment:
-        CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.end,
 
         children: [
           // ==================================================
@@ -792,37 +703,20 @@ class _ChatBubble extends StatelessWidget {
 
           if (!isUser)
             Padding(
-              padding:
-              const EdgeInsets.only(
-                right: 9,
-              ),
+              padding: const EdgeInsets.only(right: 9),
 
               child: Container(
                 width: 32,
                 height: 32,
 
-                decoration:
-                BoxDecoration(
-                  color:
-                  const Color(
-                    0xFF72FF00,
-                  ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF86FF3C),
 
-                  borderRadius:
-                  BorderRadius.circular(
-                    10,
-                  ),
+                  borderRadius: BorderRadius.circular(10),
                 ),
 
                 child: const Center(
-                  child: Text(
-                    '🤖',
-
-                    style:
-                    TextStyle(
-                      fontSize: 17,
-                    ),
-                  ),
+                  child: Text('🤖', style: TextStyle(fontSize: 17)),
                 ),
               ),
             ),
@@ -830,70 +724,41 @@ class _ChatBubble extends StatelessWidget {
           // ==================================================
           // MESSAGE + TIME
           // ==================================================
-
           Flexible(
             child: Column(
-              crossAxisAlignment:
-              isUser
+              crossAxisAlignment: isUser
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
 
               children: [
                 Container(
-                  constraints:
-                  const BoxConstraints(
-                    maxWidth: 310,
-                  ),
+                  constraints: const BoxConstraints(maxWidth: 310),
 
-                  padding:
-                  const EdgeInsets.symmetric(
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 13,
                   ),
 
-                  decoration:
-                  BoxDecoration(
-                    color: isUser
-                        ? const Color(
-                      0xFF8BFF38,
-                    )
-                        : cardColor,
+                  decoration: BoxDecoration(
+                    color: isUser ? const Color(0xFF8BFF38) : cardColor,
 
-                    borderRadius:
-                    BorderRadius.only(
-                      topLeft:
-                      const Radius.circular(
-                        19,
-                      ),
+                    borderRadius: BorderRadius.only(
+                      topLeft: const Radius.circular(19),
 
-                      topRight:
-                      const Radius.circular(
-                        19,
-                      ),
+                      topRight: const Radius.circular(19),
 
-                      bottomLeft:
-                      Radius.circular(
-                        isUser ? 19 : 5,
-                      ),
+                      bottomLeft: Radius.circular(isUser ? 19 : 5),
 
-                      bottomRight:
-                      Radius.circular(
-                        isUser ? 5 : 19,
-                      ),
+                      bottomRight: Radius.circular(isUser ? 5 : 19),
                     ),
 
                     border: isUser
                         ? null
                         : Border.all(
-                      color:
-                      isDark
-                          ? const Color(
-                        0xFF303130,
-                      )
-                          : const Color(
-                        0xFFDCE5DD,
-                      ),
-                    ),
+                            color: isDark
+                                ? const Color(0xFF303130)
+                                : const Color(0xFFDCE5DD),
+                          ),
                   ),
 
                   child: _buildFormattedText(
@@ -913,12 +778,7 @@ class _ChatBubble extends StatelessWidget {
                 Text(
                   message.time,
 
-                  style: TextStyle(
-                    color:
-                    secondaryTextColor,
-
-                    fontSize: 9,
-                  ),
+                  style: TextStyle(color: secondaryTextColor, fontSize: 9),
                 ),
               ],
             ),
@@ -933,8 +793,7 @@ class _ChatBubble extends StatelessWidget {
 // Message Input
 // ============================================================
 
-class _MessageInput
-    extends StatelessWidget {
+class _MessageInput extends StatelessWidget {
   final TextEditingController controller;
 
   final bool isDark;
@@ -960,23 +819,12 @@ class _MessageInput
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding:
-      const EdgeInsets.fromLTRB(
-        16,
-        10,
-        16,
-        12,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
 
       decoration: BoxDecoration(
         color: cardColor,
 
-        border: Border(
-          top: BorderSide(
-            color: borderColor,
-            width: 1,
-          ),
-        ),
+        border: Border(top: BorderSide(color: borderColor, width: 1)),
       ),
 
       child: Row(
@@ -992,56 +840,32 @@ class _MessageInput
               minLines: 1,
               maxLines: 4,
 
-              textInputAction:
-              TextInputAction.newline,
+              textInputAction: TextInputAction.newline,
 
-              style: TextStyle(
-                color:
-                primaryTextColor,
+              style: TextStyle(color: primaryTextColor, fontSize: 13),
 
-                fontSize: 13,
-              ),
-
-              decoration:
-              InputDecoration(
+              decoration: InputDecoration(
                 hintText: isArabic
                     ? 'اسأل المدرب الذكي...'
                     : 'Ask your AI coach...',
 
-                hintStyle:
-                TextStyle(
-                  color:
-                  secondaryTextColor,
-
-                  fontSize: 13,
-                ),
+                hintStyle: TextStyle(color: secondaryTextColor, fontSize: 13),
 
                 filled: true,
 
                 fillColor: isDark
-                    ? const Color(
-                  0xFF101110,
-                )
-                    : const Color(
-                  0xFFF1F4F1,
-                ),
+                    ? const Color(0xFF101110)
+                    : const Color(0xFFF1F4F1),
 
-                contentPadding:
-                const EdgeInsets
-                    .symmetric(
+                contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 12,
                 ),
 
-                border:
-                OutlineInputBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    18,
-                  ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
 
-                  borderSide:
-                  BorderSide.none,
+                  borderSide: BorderSide.none,
                 ),
               ),
 
@@ -1056,7 +880,6 @@ class _MessageInput
           // ==================================================
           // SEND BUTTON
           // ==================================================
-
           SizedBox(
             width: 45,
             height: 45,
@@ -1064,22 +887,13 @@ class _MessageInput
             child: IconButton(
               onPressed: onSend,
 
-              padding:
-              EdgeInsets.zero,
+              padding: EdgeInsets.zero,
 
-              style:
-              IconButton.styleFrom(
-                backgroundColor:
-                const Color(
-                  0xFF72FF00,
-                ),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xFF86FF3C),
 
-                shape:
-                RoundedRectangleBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    14,
-                  ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
 
@@ -1100,16 +914,12 @@ class _MessageInput
 // Message Direction
 // ============================================================
 
-TextDirection _messageDirection(
-    String text,
-    ) {
+TextDirection _messageDirection(String text) {
   // ==========================================================
   // Detect Arabic
   // ==========================================================
 
-  final arabicRegex = RegExp(
-    r'[\u0600-\u06FF]',
-  );
+  final arabicRegex = RegExp(r'[\u0600-\u06FF]');
 
   if (arabicRegex.hasMatch(text)) {
     return TextDirection.rtl;

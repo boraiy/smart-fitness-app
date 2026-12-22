@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Production policy: HTTPS/WSS only. The backend URL is configured with
+     --dart-define=API_BASE_URL or the in-app Server URL setting; plain HTTP
+     (LAN/localhost) is intentionally not allowed in shipped builds. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
