@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../theme/app_theme.dart';
 import 'youtube_embed_view.dart';
 
 /// Extracts the 11-character YouTube video ID from `watch?v=`, `youtu.be/`,
@@ -111,11 +112,11 @@ class _ExerciseVideoDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const neonGreen = Color(0xFF86FF3C);
+    const neonGreen = FormaColors.primary;
     final videoId = extractYouTubeVideoId(videoUrl);
-    final bgColor = isDark ? const Color(0xFF141714) : Colors.white;
-    final textColor = isDark ? Colors.white : const Color(0xFF111111);
-    final mutedColor = isDark ? Colors.white70 : const Color(0xFF555E55);
+    final bgColor = isDark ? const Color(0xFF0E1728) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF0C1A2E);
+    final mutedColor = isDark ? Colors.white70 : const Color(0xFF5B6B82);
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -123,13 +124,13 @@ class _ExerciseVideoDialog extends StatelessWidget {
         backgroundColor: bgColor,
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: BorderSide(color: neonGreen.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(26),
+          side: BorderSide(color: Theme.of(context).colorScheme.outline),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -152,9 +153,11 @@ class _ExerciseVideoDialog extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            isHomeMode ? Icons.home : Icons.fitness_center,
+                            isHomeMode
+                                ? Icons.videocam_rounded
+                                : Icons.calendar_month_rounded,
                             size: 14,
-                            color: isDark ? neonGreen : const Color(0xFF2B6F00),
+                            color: isDark ? neonGreen : const Color(0xFF5C8A12),
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -166,7 +169,7 @@ class _ExerciseVideoDialog extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                               color: isDark
                                   ? neonGreen
-                                  : const Color(0xFF2B6F00),
+                                  : const Color(0xFF5C8A12),
                             ),
                           ),
                         ],
@@ -185,8 +188,9 @@ class _ExerciseVideoDialog extends StatelessWidget {
                   exerciseName,
                   style: TextStyle(
                     color: textColor,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
                   ),
                 ),
                 if (setsLabel.trim().isNotEmpty) ...[
@@ -214,8 +218,8 @@ class _ExerciseVideoDialog extends StatelessWidget {
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? const Color(0xFF1D221C)
-                          : const Color(0xFFF3F7F2),
+                          ? const Color(0xFF142036)
+                          : const Color(0xFFF4F7FA),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
@@ -233,8 +237,8 @@ class _ExerciseVideoDialog extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF1D221C)
-                        : const Color(0xFFF3F7F2),
+                        ? const Color(0xFF142036)
+                        : const Color(0xFFF4F7FA),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -242,7 +246,7 @@ class _ExerciseVideoDialog extends StatelessWidget {
                       const Icon(
                         Icons.ondemand_video_rounded,
                         size: 18,
-                        color: Color(0xFFFF3B30),
+                        color: FormaColors.accent,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -270,7 +274,7 @@ class _ExerciseVideoDialog extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(true),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: neonGreen,
-                      foregroundColor: Colors.black,
+                      foregroundColor: FormaColors.onPrimary,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),

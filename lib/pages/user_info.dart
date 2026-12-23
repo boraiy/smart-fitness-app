@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import 'login_page.dart';
+import '../theme/app_theme.dart';
 import 'model_inputs_page.dart';
 
 /// ============================================================
@@ -58,7 +59,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
   // Main Color
   // ==========================================================
 
-  static const Color neonGreen = Color(0xFF86FF3C);
+  static const Color neonGreen = FormaColors.primary;
 
   // ==========================================================
   // Current Step
@@ -233,145 +234,153 @@ class _UserInfoPageState extends State<UserInfoPage> {
     // ========================================================
 
     final backgroundColor = isDark
-        ? const Color(0xFF090909)
-        : const Color(0xFFF5F8F5);
+        ? const Color(0xFF070D18)
+        : const Color(0xFFF4F7FA);
 
-    final cardColor = isDark ? const Color(0xFF191919) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF0E1728) : Colors.white;
 
-    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF0C1A2E);
 
     final secondaryTextColor = isDark
-        ? const Color(0xFF707070)
-        : const Color(0xFF68756C);
+        ? const Color(0xFF93A4BC)
+        : const Color(0xFF5B6B82);
 
     final inactiveProgressColor = isDark
-        ? const Color(0xFF292929)
-        : const Color(0xFFD5DDD7);
+        ? const Color(0xFF142036)
+        : const Color(0xFFDCE4EE);
 
     return Scaffold(
       backgroundColor: backgroundColor,
 
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
+      body: FormaBackground(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
 
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
 
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
 
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
 
-                    children: [
-                      // ==================================================
-                      // BACK BUTTON
-                      // ==================================================
+                      children: [
+                        // ==================================================
+                        // BACK BUTTON
+                        // ==================================================
 
-                      Align(
-                        alignment: Alignment.centerLeft,
+                        Align(
+                          alignment: Alignment.centerLeft,
 
-                        child: SizedBox(
-                          width: 42,
-                          height: 42,
+                          child: SizedBox(
+                            width: 42,
+                            height: 42,
 
-                          child: IconButton(
-                            onPressed: () {
-                              if (_currentStep > 0) {
-                                setState(() {
-                                  _currentStep--;
-                                });
-                              } else {
-                                Navigator.pop(context);
-                              }
-                            },
+                            child: IconButton(
+                              onPressed: () {
+                                if (_currentStep > 0) {
+                                  setState(() {
+                                    _currentStep--;
+                                  });
+                                } else {
+                                  Navigator.pop(context);
+                                }
+                              },
 
-                            padding: EdgeInsets.zero,
+                              padding: EdgeInsets.zero,
 
-                            icon: const Icon(
-                              Icons.chevron_left,
-                              textDirection: TextDirection.ltr,
-                              size: 27,
-                            ),
-
-                            color: primaryTextColor,
-
-                            style: IconButton.styleFrom(
-                              backgroundColor: cardColor,
-
-                              side: BorderSide(
-                                color: isDark
-                                    ? const Color(0xFF292929)
-                                    : const Color(0xFFDCE5DD),
+                              icon: const Icon(
+                                Icons.chevron_left,
+                                textDirection: TextDirection.ltr,
+                                size: 27,
                               ),
 
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                              color: primaryTextColor,
+
+                              style: IconButton.styleFrom(
+                                backgroundColor: cardColor,
+
+                                side: BorderSide(
+                                  color: isDark
+                                      ? const Color(0xFF142036)
+                                      : const Color(0xFFDCE4EE),
+                                ),
+
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
 
-                      const SizedBox(height: 18),
+                        const SizedBox(height: 22),
+                        FormaEyebrow(
+                          isArabic
+                              ? 'الإعداد • خطوة ${_currentStep + 1} من 3'
+                              : 'Setup • Step ${_currentStep + 1} of 3',
+                        ),
+                        const SizedBox(height: 12),
 
-                      // ==================================================
-                      // PROGRESS
-                      // ==================================================
-                      _buildProgress(
-                        inactiveProgressColor: inactiveProgressColor,
-                      ),
-
-                      const SizedBox(height: 34),
-
-                      // ==================================================
-                      // CURRENT STEP
-                      // ==================================================
-                      if (_currentStep == 0)
-                        _buildBodyStep(
-                          isDark: isDark,
-                          isArabic: isArabic,
-                          cardColor: cardColor,
-                          primaryTextColor: primaryTextColor,
-                          secondaryTextColor: secondaryTextColor,
-                        )
-                      else if (_currentStep == 1)
-                        _buildGenderStep(
-                          isDark: isDark,
-                          isArabic: isArabic,
-                          cardColor: cardColor,
-                          primaryTextColor: primaryTextColor,
-                          secondaryTextColor: secondaryTextColor,
-                        )
-                      else
-                        _buildGoalStep(
-                          isDark: isDark,
-                          isArabic: isArabic,
-                          cardColor: cardColor,
-                          primaryTextColor: primaryTextColor,
-                          secondaryTextColor: secondaryTextColor,
+                        // ==================================================
+                        // PROGRESS
+                        // ==================================================
+                        _buildProgress(
+                          inactiveProgressColor: inactiveProgressColor,
                         ),
 
-                      // ==================================================
-                      // SPACE
-                      // ==================================================
-                      const SizedBox(height: 30),
+                        const SizedBox(height: 34),
 
-                      // ==================================================
-                      // CONTINUE / LET'S GO BUTTON
-                      // ==================================================
-                      _buildContinueButton(isArabic: isArabic),
+                        // ==================================================
+                        // CURRENT STEP
+                        // ==================================================
+                        if (_currentStep == 0)
+                          _buildBodyStep(
+                            isDark: isDark,
+                            isArabic: isArabic,
+                            cardColor: cardColor,
+                            primaryTextColor: primaryTextColor,
+                            secondaryTextColor: secondaryTextColor,
+                          )
+                        else if (_currentStep == 1)
+                          _buildGenderStep(
+                            isDark: isDark,
+                            isArabic: isArabic,
+                            cardColor: cardColor,
+                            primaryTextColor: primaryTextColor,
+                            secondaryTextColor: secondaryTextColor,
+                          )
+                        else
+                          _buildGoalStep(
+                            isDark: isDark,
+                            isArabic: isArabic,
+                            cardColor: cardColor,
+                            primaryTextColor: primaryTextColor,
+                            secondaryTextColor: secondaryTextColor,
+                          ),
 
-                      const SizedBox(height: 8),
-                    ],
+                        // ==================================================
+                        // SPACE
+                        // ==================================================
+                        const SizedBox(height: 30),
+
+                        // ==================================================
+                        // CONTINUE / LET'S GO BUTTON
+                        // ==================================================
+                        _buildContinueButton(isArabic: isArabic),
+
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -413,22 +422,13 @@ class _UserInfoPageState extends State<UserInfoPage> {
   }
 
   Widget _progressLine({required bool active, required Color inactiveColor}) {
-    return Container(
-      height: 3,
-
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      height: 5,
       decoration: BoxDecoration(
-        color: active ? neonGreen : inactiveColor,
-
+        gradient: active ? FormaColors.primaryGradient : null,
+        color: active ? null : inactiveColor,
         borderRadius: BorderRadius.circular(10),
-
-        boxShadow: active
-            ? [
-                BoxShadow(
-                  color: neonGreen.withValues(alpha: 0.35),
-                  blurRadius: 6,
-                ),
-              ]
-            : null,
       ),
     );
   }
@@ -455,8 +455,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
           style: TextStyle(
             color: primaryTextColor,
-            fontSize: 29,
-            fontWeight: FontWeight.w900,
+            fontSize: 30,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
             height: 1.1,
           ),
         ),
@@ -594,9 +595,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
       decoration: BoxDecoration(
         color: cardColor,
 
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
 
-        border: Border.all(color: Colors.white.withValues(alpha: 0.025)),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
 
       child: Column(
@@ -662,7 +663,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
             data: SliderTheme.of(context).copyWith(
               activeTrackColor: neonGreen,
 
-              inactiveTrackColor: const Color(0xFF555555),
+              inactiveTrackColor: const Color(0xFF5B6B82),
 
               thumbColor: neonGreen,
 
@@ -738,8 +739,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
           style: TextStyle(
             color: primaryTextColor,
-            fontSize: 29,
-            fontWeight: FontWeight.w900,
+            fontSize: 30,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
           ),
         ),
 
@@ -767,7 +769,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: _buildGenderCard(
                 isSelected: _gender == 'Male',
 
-                emoji: '♂️',
+                icon: Icons.male_rounded,
 
                 title: isArabic ? 'ذكر' : 'Male',
 
@@ -789,7 +791,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: _buildGenderCard(
                 isSelected: _gender == 'Female',
 
-                emoji: '♀️',
+                icon: Icons.female_rounded,
 
                 title: isArabic ? 'أنثى' : 'Female',
 
@@ -816,7 +818,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
   Widget _buildGenderCard({
     required bool isSelected,
-    required String emoji,
+    required IconData icon,
     required String title,
     required Color cardColor,
     required Color primaryTextColor,
@@ -831,14 +833,17 @@ class _UserInfoPageState extends State<UserInfoPage> {
         height: 162,
 
         decoration: BoxDecoration(
-          color: isSelected ? neonGreen.withValues(alpha: 0.12) : cardColor,
-
-          borderRadius: BorderRadius.circular(23),
-
+          color: isSelected
+              ? (Theme.of(context).brightness == Brightness.dark
+                    ? FormaColors.darkSurfaceRaised
+                    : const Color(0xFFEFF6E3))
+              : cardColor,
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? neonGreen : Colors.transparent,
-
-            width: isSelected ? 2 : 1,
+            color: isSelected
+                ? neonGreen
+                : Theme.of(context).colorScheme.outline,
+            width: isSelected ? 1.6 : 1,
           ),
         ),
 
@@ -846,7 +851,15 @@ class _UserInfoPageState extends State<UserInfoPage> {
           mainAxisAlignment: MainAxisAlignment.center,
 
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 42)),
+            FormaIconBadge(
+              icon: icon,
+              size: 64,
+              color: isSelected
+                  ? (Theme.of(context).brightness == Brightness.dark
+                        ? FormaColors.primary
+                        : FormaColors.primaryDark)
+                  : null,
+            ),
 
             const SizedBox(height: 17),
 
@@ -854,7 +867,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
               title,
 
               style: TextStyle(
-                color: isSelected ? neonGreen : primaryTextColor,
+                color: primaryTextColor,
 
                 fontSize: 14,
 
@@ -889,8 +902,9 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
           style: TextStyle(
             color: primaryTextColor,
-            fontSize: 29,
-            fontWeight: FontWeight.w900,
+            fontSize: 30,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
           ),
         ),
 
@@ -917,7 +931,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
             Expanded(
               child: _buildGoalCard(
                 goal: 'Lose Weight',
-                emoji: '🔥',
+                icon: Icons.local_fire_department_rounded,
                 title: isArabic ? 'خسارة الوزن' : 'Lose Weight',
                 cardColor: cardColor,
                 primaryTextColor: primaryTextColor,
@@ -929,7 +943,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
             Expanded(
               child: _buildGoalCard(
                 goal: 'Build Muscle',
-                emoji: '💪',
+                icon: Icons.fitness_center_rounded,
                 title: isArabic ? 'بناء العضلات' : 'Build Muscle',
                 cardColor: cardColor,
                 primaryTextColor: primaryTextColor,
@@ -945,7 +959,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
             Expanded(
               child: _buildGoalCard(
                 goal: 'Endurance',
-                emoji: '🏃',
+                icon: Icons.directions_run_rounded,
                 title: isArabic ? 'التحمل' : 'Endurance',
                 cardColor: cardColor,
                 primaryTextColor: primaryTextColor,
@@ -957,7 +971,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
             Expanded(
               child: _buildGoalCard(
                 goal: 'Flexibility',
-                emoji: '🧘',
+                icon: Icons.self_improvement_rounded,
                 title: isArabic ? 'المرونة' : 'Flexibility',
                 cardColor: cardColor,
                 primaryTextColor: primaryTextColor,
@@ -975,7 +989,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
   Widget _buildGoalCard({
     required String goal,
-    required String emoji,
+    required IconData icon,
     required String title,
     required Color cardColor,
     required Color primaryTextColor,
@@ -995,14 +1009,17 @@ class _UserInfoPageState extends State<UserInfoPage> {
         height: 145,
 
         decoration: BoxDecoration(
-          color: isSelected ? neonGreen.withValues(alpha: 0.12) : cardColor,
-
-          borderRadius: BorderRadius.circular(24),
-
+          color: isSelected
+              ? (Theme.of(context).brightness == Brightness.dark
+                    ? FormaColors.darkSurfaceRaised
+                    : const Color(0xFFEFF6E3))
+              : cardColor,
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? neonGreen : Colors.transparent,
-
-            width: isSelected ? 2 : 1,
+            color: isSelected
+                ? neonGreen
+                : Theme.of(context).colorScheme.outline,
+            width: isSelected ? 1.6 : 1,
           ),
         ),
 
@@ -1010,7 +1027,15 @@ class _UserInfoPageState extends State<UserInfoPage> {
           mainAxisAlignment: MainAxisAlignment.center,
 
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 38)),
+            FormaIconBadge(
+              icon: icon,
+              size: 58,
+              color: isSelected
+                  ? (Theme.of(context).brightness == Brightness.dark
+                        ? FormaColors.primary
+                        : FormaColors.primaryDark)
+                  : null,
+            ),
 
             const SizedBox(height: 14),
 
@@ -1020,7 +1045,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
               textAlign: TextAlign.center,
 
               style: TextStyle(
-                color: isSelected ? neonGreen : primaryTextColor,
+                color: primaryTextColor,
 
                 fontSize: 13,
 
@@ -1039,106 +1064,26 @@ class _UserInfoPageState extends State<UserInfoPage> {
 
   Widget _buildContinueButton({required bool isArabic}) {
     final isLastStep = _currentStep == 2;
-
-    return SizedBox(
-      width: double.infinity,
-
-      height: 60,
-
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-
-          boxShadow: [
-            BoxShadow(
-              color: neonGreen.withValues(alpha: 0.22),
-
-              blurRadius: 24,
-
-              spreadRadius: 1,
-
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-
-        child: ElevatedButton(
-          onPressed: _isSaving
-              ? null
-              : () {
-                  // ==================================================
-                  // STEP 1 → STEP 2
-                  // ==================================================
-
-                  if (_currentStep == 0) {
-                    setState(() {
-                      _currentStep = 1;
-                    });
-
-                    return;
-                  }
-
-                  // ==================================================
-                  // STEP 2 → STEP 3
-                  // ==================================================
-
-                  if (_currentStep == 1) {
-                    setState(() {
-                      _currentStep = 2;
-                    });
-
-                    return;
-                  }
-
-                  // ==================================================
-                  // STEP 3 → SAVE PROFILE → DASHBOARD
-                  // ==================================================
-
-                  if (isLastStep) {
-                    _finishOnboarding();
-                  }
-                },
-
-          style: ElevatedButton.styleFrom(
-            backgroundColor: neonGreen,
-
-            foregroundColor: Colors.black,
-
-            elevation: 0,
-
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-          ),
-
-          child: _isSaving
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: Colors.black,
-                  ),
-                )
-              : Text(
-                  isLastStep
-                      ? (isArabic ? 'هيا بنا! 🚀' : "Let's Go! 🚀")
-                      : (isArabic ? 'متابعة →' : 'Continue →'),
-
-                  textDirection: isArabic
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
-
-                  style: const TextStyle(
-                    color: Colors.black,
-
-                    fontSize: 15,
-
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-        ),
-      ),
+    return FormaPrimaryButton(
+      label: isLastStep
+          ? (isArabic ? 'هيا بنا' : "Let's go")
+          : (isArabic ? 'متابعة' : 'Continue'),
+      icon: isLastStep
+          ? Icons.rocket_launch_rounded
+          : Icons.arrow_forward_rounded,
+      loading: _isSaving,
+      height: 58,
+      onPressed: () {
+        if (_currentStep == 0) {
+          setState(() => _currentStep = 1);
+          return;
+        }
+        if (_currentStep == 1) {
+          setState(() => _currentStep = 2);
+          return;
+        }
+        if (isLastStep) _finishOnboarding();
+      },
     );
   }
 }

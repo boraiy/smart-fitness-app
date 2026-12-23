@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import '../services/fitness_plan.dart';
+import '../theme/app_theme.dart';
 import '../widgets/forma_bottom_nav.dart';
 
 /// ============================================================
@@ -39,7 +40,7 @@ class NutritionPage extends StatefulWidget {
 /// ============================================================
 
 class _NutritionPageState extends State<NutritionPage> {
-  static const Color neonGreen = Color(0xFF86FF3C);
+  static const Color neonGreen = FormaColors.primary;
 
   /// Plan returned by POST /api/v1/rec/recommend.
   FitnessPlan? _plan;
@@ -199,20 +200,20 @@ class _NutritionPageState extends State<NutritionPage> {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     final backgroundColor = isDark
-        ? const Color(0xFF080908)
-        : const Color(0xFFF5F8F5);
+        ? const Color(0xFF070D18)
+        : const Color(0xFFF4F7FA);
 
-    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF0E1728) : Colors.white;
 
     final secondaryTextColor = isDark
         ? Colors.white54
-        : const Color(0xFF68756C);
+        : const Color(0xFF5B6B82);
 
-    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF0C1A2E);
 
     final borderColor = isDark
-        ? const Color(0xFF303530)
-        : const Color(0xFFDCE5DD);
+        ? const Color(0xFF1A2947)
+        : const Color(0xFFDCE4EE);
 
     final plan = _plan;
     final targetCalories = plan?.caloriesTarget ?? 0;
@@ -249,231 +250,241 @@ class _NutritionPageState extends State<NutritionPage> {
       // ========================================================
       // Body
       // ========================================================
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
+      body: FormaBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
 
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
 
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
 
-              children: [
-                // ==================================================
-                // DATE
-                // ==================================================
+                children: [
+                  // ==================================================
+                  // DATE
+                  // ==================================================
 
-                Text(
-                  _todayLabel(isArabic),
-
-                  textDirection: isArabic
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
-
-                  style: TextStyle(color: secondaryTextColor, fontSize: 12),
-                ),
-
-                const SizedBox(height: 26),
-
-                // ==================================================
-                // DAILY TARGET
-                // ==================================================
-                _DailyTargetCard(
-                  isDark: isDark,
-
-                  isArabic: isArabic,
-
-                  primaryTextColor: primaryTextColor,
-
-                  secondaryTextColor: secondaryTextColor,
-
-                  targetCalories: targetCalories,
-
-                  actualCalories: actualCalories,
-                ),
-
-                const SizedBox(height: 16),
-
-                // ==================================================
-                // MACROS
-                // ==================================================
-                Row(
-                  children: [
-                    Expanded(
-                      child: _NutritionMacroCard(
-                        title: isArabic ? 'بروتين' : 'PROTEIN',
-                        value: plan == null
-                            ? '--'
-                            : '${proteinActual.round()}g',
-                        goal: proteinTarget <= 0
-                            ? (isArabic ? 'الهدف: --' : 'Goal: --')
-                            : isArabic
-                            ? 'الهدف: ${proteinTarget.round()}g'
-                            : 'Goal: ${proteinTarget.round()}g',
-                        progress: progress(proteinActual, proteinTarget),
-                        color: neonGreen,
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    Expanded(
-                      child: _NutritionMacroCard(
-                        title: isArabic ? 'كربوهيدرات' : 'CARBS',
-                        value: plan == null ? '--' : '${carbsActual.round()}g',
-                        goal: carbsTarget <= 0
-                            ? (isArabic ? 'الهدف: --' : 'Goal: --')
-                            : isArabic
-                            ? 'الهدف: ${carbsTarget.round()}g'
-                            : 'Goal: ${carbsTarget.round()}g',
-                        progress: progress(carbsActual, carbsTarget),
-                        color: const Color(0xFFFFA21A),
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: _NutritionMacroCard(
-                        title: isArabic ? 'دهون' : 'FAT',
-                        value: plan == null ? '--' : '${fatActual.round()}g',
-                        goal: fatTarget <= 0
-                            ? (isArabic ? 'الهدف: --' : 'Goal: --')
-                            : isArabic
-                            ? 'الهدف: ${fatTarget.round()}g'
-                            : 'Goal: ${fatTarget.round()}g',
-                        progress: progress(fatActual, fatTarget),
-                        color: const Color(0xFFFF684D),
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    Expanded(
-                      child: _NutritionMacroCard(
-                        title: isArabic ? 'الميزانية' : 'BUDGET',
-                        value: plan == null || !plan.hasBudgetData
-                            ? '--'
-                            : plan.budgetFeasible
-                            ? (isArabic ? 'مناسب' : 'OK')
-                            : (isArabic ? 'مرتفع' : 'HIGH'),
-                        goal: plan == null || !plan.hasBudgetData
-                            ? (isArabic ? 'التكلفة: --' : 'Cost: --')
-                            : isArabic
-                            ? 'التكلفة: ${plan.actualDailyCost.round()} ج.م'
-                            : 'Cost: ${plan.actualDailyCost.round()} EGP',
-                        progress:
-                            plan != null &&
-                                plan.hasBudgetData &&
-                                plan.budgetFeasible
-                            ? 1
-                            : 0,
-                        color: const Color(0xFF38BFFF),
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 26),
-
-                // ==================================================
-                // MEAL TIMELINE
-                // ==================================================
-                Text(
-                  isArabic ? 'جدول الوجبات' : 'Meal Timeline',
-
-                  textDirection: isArabic
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
-
-                  style: TextStyle(
-                    color: primaryTextColor,
-
-                    fontSize: 17,
-
-                    fontWeight: FontWeight.w900,
+                  FormaPageHeader(
+                    eyebrow: _todayLabel(isArabic),
+                    title: isArabic ? 'التغذية' : 'Nutrition',
+                    subtitle: isArabic
+                        ? 'هدفك اليومي ووجبات الخطة من الموديل.'
+                        : 'Your daily target and model meal plan.',
                   ),
-                ),
 
-                const SizedBox(height: 16),
+                  const SizedBox(height: 22),
 
-                // ==================================================
-                // MEALS RETURNED BY THE MODEL
-                // ==================================================
-                if (meals.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      isArabic
-                          ? 'لا توجد وجبات في الخطة الحالية.'
-                          : 'No meals in the current plan yet.',
-                      style: TextStyle(color: secondaryTextColor, fontSize: 12),
-                    ),
-                  )
-                else
-                  ...List.generate(meals.length, (index) {
-                    final meal = meals[index];
-                    final slot = <String>[
-                      '${index + 1}',
-                      isArabic ? 'وجبة' : 'MEAL',
-                    ];
+                  // ==================================================
+                  // DAILY TARGET
+                  // ==================================================
+                  _DailyTargetCard(
+                    isDark: isDark,
 
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    isArabic: isArabic,
+
+                    primaryTextColor: primaryTextColor,
+
+                    secondaryTextColor: secondaryTextColor,
+
+                    targetCalories: targetCalories,
+
+                    actualCalories: actualCalories,
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // ==================================================
+                  // MACROS
+                  // ==================================================
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _NutritionMacroCard(
+                          title: isArabic ? 'بروتين' : 'PROTEIN',
+                          value: plan == null
+                              ? '--'
+                              : '${proteinActual.round()}g',
+                          goal: proteinTarget <= 0
+                              ? (isArabic ? 'الهدف: --' : 'Goal: --')
+                              : isArabic
+                              ? 'الهدف: ${proteinTarget.round()}g'
+                              : 'Goal: ${proteinTarget.round()}g',
+                          progress: progress(proteinActual, proteinTarget),
+                          color: neonGreen,
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
+                      ),
+
+                      const SizedBox(width: 12),
+
+                      Expanded(
+                        child: _NutritionMacroCard(
+                          title: isArabic ? 'كربوهيدرات' : 'CARBS',
+                          value: plan == null
+                              ? '--'
+                              : '${carbsActual.round()}g',
+                          goal: carbsTarget <= 0
+                              ? (isArabic ? 'الهدف: --' : 'Goal: --')
+                              : isArabic
+                              ? 'الهدف: ${carbsTarget.round()}g'
+                              : 'Goal: ${carbsTarget.round()}g',
+                          progress: progress(carbsActual, carbsTarget),
+                          color: const Color(0xFFF2B04A),
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _NutritionMacroCard(
+                          title: isArabic ? 'دهون' : 'FAT',
+                          value: plan == null ? '--' : '${fatActual.round()}g',
+                          goal: fatTarget <= 0
+                              ? (isArabic ? 'الهدف: --' : 'Goal: --')
+                              : isArabic
+                              ? 'الهدف: ${fatTarget.round()}g'
+                              : 'Goal: ${fatTarget.round()}g',
+                          progress: progress(fatActual, fatTarget),
+                          color: const Color(0xFFFF7A66),
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
+                      ),
+
+                      const SizedBox(width: 12),
+
+                      Expanded(
+                        child: _NutritionMacroCard(
+                          title: isArabic ? 'الميزانية' : 'BUDGET',
+                          value: plan == null || !plan.hasBudgetData
+                              ? '--'
+                              : plan.budgetFeasible
+                              ? (isArabic ? 'مناسب' : 'OK')
+                              : (isArabic ? 'مرتفع' : 'HIGH'),
+                          goal: plan == null || !plan.hasBudgetData
+                              ? (isArabic ? 'التكلفة: --' : 'Cost: --')
+                              : isArabic
+                              ? 'التكلفة: ${plan.actualDailyCost.round()} ج.م'
+                              : 'Cost: ${plan.actualDailyCost.round()} EGP',
+                          progress:
+                              plan != null &&
+                                  plan.hasBudgetData &&
+                                  plan.budgetFeasible
+                              ? 1
+                              : 0,
+                          color: const Color(0xFF4FA8E0),
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 26),
+
+                  // ==================================================
+                  // MEAL TIMELINE
+                  // ==================================================
+                  FormaSectionTitle(
+                    eyebrow: isArabic ? 'الخطة' : 'Plan',
+                    title: isArabic ? 'جدول الوجبات' : 'Meal Timeline',
+                    subtitle: meals.isEmpty
+                        ? null
+                        : (isArabic
+                              ? '${meals.length} وجبات من خطة الموديل'
+                              : '${meals.length} meals from the model plan'),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // ==================================================
+                  // MEALS RETURNED BY THE MODEL
+                  // ==================================================
+                  if (meals.isEmpty)
+                    FormaCard(
+                      child: Row(
                         children: [
-                          _MealItem(
-                            time: slot[0],
-                            period: slot[1],
-                            title: meal.localizedName(isArabic),
-                            calories: '${meal.calories.round()} kcal',
-                            description: meal.description(isArabic),
-                            image: '',
-                            isDark: isDark,
-                            isArabic: isArabic,
-                            borderColor: borderColor,
-                            primaryTextColor: primaryTextColor,
-                            secondaryTextColor: secondaryTextColor,
-                            active: true,
+                          const FormaIconBadge(
+                            icon: Icons.restaurant_menu_rounded,
                           ),
-                          if (meal.foods.any((f) => f.foodId > 0))
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: TextButton.icon(
-                                onPressed: () => _showFoodSwaps(meal, isArabic),
-                                icon: const Icon(Icons.swap_horiz, size: 18),
-                                label: Text(
-                                  isArabic
-                                      ? 'بدائل ذكية للأكل'
-                                      : 'Smart food swaps',
-                                ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              isArabic
+                                  ? 'لا توجد وجبات في الخطة الحالية. ولّد الخطة عشان الوجبات تظهر هنا.'
+                                  : 'No meals in the current plan yet. Generate your plan and meals will appear here.',
+                              style: TextStyle(
+                                color: secondaryTextColor,
+                                fontSize: 13,
+                                height: 1.45,
                               ),
                             ),
+                          ),
                         ],
                       ),
-                    );
-                  }),
+                    )
+                  else
+                    ...List.generate(meals.length, (index) {
+                      final meal = meals[index];
+                      final slot = <String>[
+                        '${index + 1}',
+                        isArabic ? 'وجبة' : 'MEAL',
+                      ];
 
-                const SizedBox(height: 20),
-              ],
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _MealItem(
+                              time: slot[0],
+                              period: slot[1],
+                              title: meal.localizedName(isArabic),
+                              calories: '${meal.calories.round()} kcal',
+                              description: meal.description(isArabic),
+                              image: '',
+                              isDark: isDark,
+                              isArabic: isArabic,
+                              borderColor: borderColor,
+                              primaryTextColor: primaryTextColor,
+                              secondaryTextColor: secondaryTextColor,
+                              active: true,
+                            ),
+                            if (meal.foods.any((f) => f.foodId > 0))
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton.icon(
+                                  onPressed: () =>
+                                      _showFoodSwaps(meal, isArabic),
+                                  icon: const Icon(Icons.swap_horiz, size: 18),
+                                  label: Text(
+                                    isArabic
+                                        ? 'بدائل ذكية للأكل'
+                                        : 'Smart food swaps',
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+
+                  const SizedBox(height: 20),
+                ],
+              ),
             ),
           ),
         ),
@@ -516,9 +527,9 @@ class _DailyTargetCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
 
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF191A19) : Colors.white,
-
-        borderRadius: BorderRadius.circular(22),
+        gradient: FormaColors.heroGradient,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: FormaColors.darkBorder),
       ),
 
       child: Column(
@@ -533,7 +544,11 @@ class _DailyTargetCard extends StatelessWidget {
                       ? TextDirection.rtl
                       : TextDirection.ltr,
 
-                  style: TextStyle(color: secondaryTextColor, fontSize: 13),
+                  style: const TextStyle(
+                    color: Color(0xFFC4D2E4),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
 
@@ -541,7 +556,7 @@ class _DailyTargetCard extends StatelessWidget {
                 targetCalories > 0 ? '$percent% reached' : '--',
 
                 style: const TextStyle(
-                  color: Color(0xFF86FF3C),
+                  color: FormaColors.primary,
 
                   fontSize: 13,
 
@@ -561,12 +576,10 @@ class _DailyTargetCard extends StatelessWidget {
 
               minHeight: 10,
 
-              backgroundColor: isDark
-                  ? const Color(0xFF303130)
-                  : const Color(0xFFDDE5DE),
+              backgroundColor: Colors.white.withValues(alpha: 0.16),
 
               valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFF86FF3C),
+                FormaColors.primary,
               ),
             ),
           ),
@@ -579,19 +592,20 @@ class _DailyTargetCard extends StatelessWidget {
                 child: Text(
                   '0',
 
-                  style: TextStyle(color: secondaryTextColor, fontSize: 10),
+                  style: const TextStyle(
+                    color: Color(0xFF93A4BC),
+                    fontSize: 10,
+                  ),
                 ),
               ),
 
               Text(
                 actualCalories > 0 ? '${actualCalories.round()} kcal' : '--',
 
-                style: TextStyle(
-                  color: primaryTextColor,
-
-                  fontSize: 11,
-
-                  fontWeight: FontWeight.w900,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
 
@@ -601,7 +615,10 @@ class _DailyTargetCard extends StatelessWidget {
 
                   textAlign: TextAlign.end,
 
-                  style: TextStyle(color: secondaryTextColor, fontSize: 10),
+                  style: const TextStyle(
+                    color: Color(0xFF93A4BC),
+                    fontSize: 10,
+                  ),
                 ),
               ),
             ],
@@ -641,14 +658,14 @@ class _NutritionMacroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 90,
+      height: 96,
 
       padding: const EdgeInsets.all(15),
 
       decoration: BoxDecoration(
         color: cardColor,
-
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
 
       child: Column(
@@ -699,7 +716,9 @@ class _NutritionMacroCard extends StatelessWidget {
 
               minHeight: 4,
 
-              backgroundColor: Colors.black.withValues(alpha: 0.15),
+              backgroundColor: Theme.of(
+                context,
+              ).colorScheme.outline.withValues(alpha: 0.55),
 
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
@@ -799,13 +818,13 @@ class _MealItem extends StatelessWidget {
                   height: 10,
 
                   decoration: BoxDecoration(
-                    color: active ? const Color(0xFF86FF3C) : Colors.white12,
+                    color: active ? FormaColors.accent : Colors.white12,
 
                     shape: BoxShape.circle,
                   ),
                 ),
 
-                Expanded(child: Container(width: 1, color: Colors.white10)),
+                Expanded(child: Container(width: 1, color: borderColor)),
               ],
             ),
           ),
@@ -817,12 +836,12 @@ class _MealItem extends StatelessWidget {
               height: 82,
 
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF191A19) : Colors.white,
+                color: isDark ? const Color(0xFF0E1728) : Colors.white,
 
                 borderRadius: BorderRadius.circular(18),
 
                 border: Border.all(
-                  color: active ? const Color(0xFF273D20) : borderColor,
+                  color: active ? const Color(0xFF22314F) : borderColor,
                 ),
               ),
 
@@ -838,13 +857,13 @@ class _MealItem extends StatelessWidget {
 
                       child: image.isEmpty
                           ? Container(
-                              color: const Color(0xFF252925),
+                              color: FormaColors.darkSurfaceMuted,
 
                               child: const Center(
                                 child: Icon(
                                   Icons.restaurant,
 
-                                  color: Color(0xFF86FF3C),
+                                  color: FormaColors.accent,
 
                                   size: 25,
                                 ),
@@ -857,13 +876,13 @@ class _MealItem extends StatelessWidget {
 
                               errorBuilder: (context, error, stack) {
                                 return Container(
-                                  color: const Color(0xFF252925),
+                                  color: FormaColors.darkSurfaceMuted,
 
                                   child: const Center(
                                     child: Icon(
                                       Icons.restaurant,
 
-                                      color: Color(0xFF86FF3C),
+                                      color: Color(0xFFB7E04A),
 
                                       size: 25,
                                     ),
@@ -915,9 +934,9 @@ class _MealItem extends StatelessWidget {
                                   textDirection: TextDirection.ltr,
 
                                   style: TextStyle(
-                                    color: active
-                                        ? const Color(0xFF86FF3C)
-                                        : const Color(0xFF3D7E27),
+                                    color: isDark
+                                        ? FormaColors.primary
+                                        : FormaColors.primaryDark,
 
                                     fontSize: 11,
 
@@ -943,9 +962,9 @@ class _MealItem extends StatelessWidget {
                               style: TextStyle(
                                 color: secondaryTextColor,
 
-                                fontSize: 9,
+                                fontSize: 11,
 
-                                height: 1.3,
+                                height: 1.35,
                               ),
                             ),
                           ],

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/forma_bottom_nav.dart';
 
 /// FORMA AI - AI Coach (chatbot). Prominent centre tab + FAB everywhere.
@@ -73,12 +74,12 @@ class _AICoachPageState extends State<AICoachPage> {
 
     if (isArabic) {
       return isReset
-          ? "أهلاً $displayName! 👋 تم بدء محادثة جديدة. اسألني عن سعراتك، جدولك، بدائل الأكل، أو تصحيح أي تمرين! 💪"
-          : "أهلاً $displayName! 👋 أنا مدربك الذكي في **Forma AI**.\nاسألني عن سعراتك والماكروز، الأكلات المصرية وبدائلها، تمارين الجيم والمنزل، أو تصحيح التكنيك!";
+          ? "أهلاً $displayName! تم بدء محادثة جديدة. اسألني عن سعراتك، جدولك، بدائل الأكل، أو تصحيح أي تمرين."
+          : "أهلاً $displayName! أنا مدربك الذكي في **Forma AI**.\nاسألني عن سعراتك والماكروز، الأكلات المصرية وبدائلها، تمارين الجيم والمنزل، أو تصحيح التكنيك!";
     }
     return isReset
-        ? "Hey $displayName! 👋 Fresh session started. How can I help you train or eat better today?"
-        : "Hey $displayName! 👋 I'm your **Forma AI AI Coach**.\nAsk me about your daily calories & macros, Egyptian food swaps, gym/home workouts, or exercise form fixes!";
+        ? "Hey $displayName! Fresh session started. How can I help you train or eat better today?"
+        : "Hey $displayName! I'm your **Forma AI Coach**.\nAsk me about your daily calories & macros, Egyptian food swaps, gym/home workouts, or exercise form fixes!";
   }
 
   // ==========================================================
@@ -259,20 +260,20 @@ class _AICoachPageState extends State<AICoachPage> {
     // ========================================================
 
     final backgroundColor = isDark
-        ? const Color(0xFF080908)
-        : const Color(0xFFF5F8F5);
+        ? const Color(0xFF070D18)
+        : const Color(0xFFF4F7FA);
 
-    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF0E1728) : Colors.white;
 
-    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF0C1A2E);
 
     final secondaryTextColor = isDark
         ? Colors.white54
-        : const Color(0xFF627064);
+        : const Color(0xFF5B6B82);
 
     final borderColor = isDark
-        ? const Color(0xFF292A29)
-        : const Color(0xFFDCE5DD);
+        ? const Color(0xFF142036)
+        : const Color(0xFFDCE4EE);
 
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -285,129 +286,133 @@ class _AICoachPageState extends State<AICoachPage> {
       // ======================================================
       // BODY
       // ======================================================
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ==================================================
-            // HEADER
-            // ==================================================
+      body: FormaBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              // ==================================================
+              // HEADER
+              // ==================================================
 
-            _AIHeader(
-              isDark: isDark,
-              isArabic: isArabic,
-              cardColor: cardColor,
-              primaryTextColor: primaryTextColor,
-              secondaryTextColor: secondaryTextColor,
-              borderColor: borderColor,
-              onClear: _clearChat,
-              onServerSettings: () =>
-                  ApiService.showServerSettingsDialog(context),
-            ),
-
-            // ==================================================
-            // CHAT
-            // ==================================================
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollController,
-
-                physics: const BouncingScrollPhysics(),
-
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-
-                itemCount: _messages.length + (_isTyping ? 1 : 0),
-
-                itemBuilder: (context, index) {
-                  if (index == _messages.length) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF86FF3C),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Center(
-                              child: Text('🤖', style: TextStyle(fontSize: 17)),
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: cardColor,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: borderColor),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF86FF3C),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  isArabic
-                                      ? 'المدرب الذكي يكتب...'
-                                      : 'AI Coach is thinking...',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: secondaryTextColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  final message = _messages[index];
-
-                  return _ChatBubble(
-                    message: message,
-                    isDark: isDark,
-                    cardColor: cardColor,
-                    primaryTextColor: primaryTextColor,
-                    secondaryTextColor: secondaryTextColor,
-                  );
-                },
+              _AIHeader(
+                isDark: isDark,
+                isArabic: isArabic,
+                cardColor: cardColor,
+                primaryTextColor: primaryTextColor,
+                secondaryTextColor: secondaryTextColor,
+                borderColor: borderColor,
+                onClear: _clearChat,
+                onServerSettings: () =>
+                    ApiService.showServerSettingsDialog(context),
               ),
-            ),
 
-            // ==================================================
-            // SUGGESTION CHIPS
-            // ==================================================
-            _SuggestionChips(onSelected: _onSuggestionTap),
+              // ==================================================
+              // CHAT
+              // ==================================================
+              Expanded(
+                child: ListView.builder(
+                  controller: _scrollController,
 
-            const SizedBox(height: 8),
+                  physics: const BouncingScrollPhysics(),
 
-            // ==================================================
-            // MESSAGE INPUT
-            // ==================================================
-            _MessageInput(
-              controller: _messageController,
-              isDark: isDark,
-              isArabic: isArabic,
-              cardColor: cardColor,
-              borderColor: borderColor,
-              primaryTextColor: primaryTextColor,
-              secondaryTextColor: secondaryTextColor,
-              onSend: _sendMessage,
-            ),
-          ],
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+
+                  itemCount: _messages.length + (_isTyping ? 1 : 0),
+
+                  itemBuilder: (context, index) {
+                    if (index == _messages.length) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                gradient: FormaColors.primaryGradient,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: const Icon(
+                                Icons.smart_toy_rounded,
+                                color: FormaColors.onPrimary,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cardColor,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: borderColor),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: FormaColors.accent,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    isArabic
+                                        ? 'المدرب الذكي يكتب...'
+                                        : 'AI Coach is thinking...',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: secondaryTextColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final message = _messages[index];
+
+                    return _ChatBubble(
+                      message: message,
+                      isDark: isDark,
+                      cardColor: cardColor,
+                      primaryTextColor: primaryTextColor,
+                      secondaryTextColor: secondaryTextColor,
+                    );
+                  },
+                ),
+              ),
+
+              // ==================================================
+              // SUGGESTION CHIPS
+              // ==================================================
+              _SuggestionChips(onSelected: _onSuggestionTap),
+
+              const SizedBox(height: 8),
+
+              // ==================================================
+              // MESSAGE INPUT
+              // ==================================================
+              _MessageInput(
+                controller: _messageController,
+                isDark: isDark,
+                isArabic: isArabic,
+                cardColor: cardColor,
+                borderColor: borderColor,
+                primaryTextColor: primaryTextColor,
+                secondaryTextColor: secondaryTextColor,
+                onSend: _sendMessage,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -503,21 +508,13 @@ class _AIHeader extends StatelessWidget {
             height: 43,
 
             decoration: BoxDecoration(
-              color: const Color(0xFF86FF3C),
-
-              borderRadius: BorderRadius.circular(13),
-
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF86FF3C).withValues(alpha: 0.18),
-
-                  blurRadius: 14,
-                ),
-              ],
+              gradient: FormaColors.primaryGradient,
+              borderRadius: BorderRadius.circular(14),
             ),
-
-            child: const Center(
-              child: Text('🤖', style: TextStyle(fontSize: 23)),
+            child: const Icon(
+              Icons.smart_toy_rounded,
+              color: FormaColors.onPrimary,
+              size: 24,
             ),
           ),
 
@@ -537,9 +534,10 @@ class _AIHeader extends StatelessWidget {
                   style: TextStyle(
                     color: primaryTextColor,
 
-                    fontSize: 16,
+                    fontSize: 17,
 
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
                   ),
                 ),
 
@@ -552,8 +550,7 @@ class _AIHeader extends StatelessWidget {
                       height: 6,
 
                       decoration: const BoxDecoration(
-                        color: Color(0xFF86FF3C),
-
+                        color: FormaColors.accent,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -565,12 +562,12 @@ class _AIHeader extends StatelessWidget {
                           ? 'متصل · مدرب الذكاء الاصطناعي'
                           : 'Online · Powered by AI RAG',
 
-                      style: const TextStyle(
-                        color: Color(0xFF86FF3C),
-
+                      style: TextStyle(
+                        color: isDark
+                            ? FormaColors.accent
+                            : FormaColors.accentDark,
                         fontSize: 11,
-
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -609,16 +606,20 @@ class _SuggestionChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final suggestions = [
-      'كم سعراتي اليومية؟',
-      'Daily calories?',
-      'اقترح تمرين صدر',
-      'Chest workout',
-      'كيف أصلح السكوات؟',
-      'Fix squat form',
-      'بدائل الأطعمة',
-      'Food alternatives',
-    ];
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final suggestions = isArabic
+        ? [
+            'كم سعراتي اليومية؟',
+            'اقترح تمرين صدر',
+            'كيف أصلح السكوات؟',
+            'بدائل الأطعمة',
+          ]
+        : [
+            'Daily calories?',
+            'Chest workout',
+            'Fix squat form',
+            'Food alternatives',
+          ];
 
     return SizedBox(
       height: 38,
@@ -634,9 +635,12 @@ class _SuggestionChips extends StatelessWidget {
               text,
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
             ),
-            backgroundColor: const Color(0xFF86FF3C).withValues(alpha: 0.15),
-            side: BorderSide(
-              color: const Color(0xFF86FF3C).withValues(alpha: 0.3),
+            backgroundColor: Theme.of(
+              context,
+            ).colorScheme.surfaceContainerHighest,
+            side: BorderSide(color: Theme.of(context).colorScheme.outline),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
             ),
             onPressed: () => onSelected(text),
           );
@@ -710,13 +714,13 @@ class _ChatBubble extends StatelessWidget {
                 height: 32,
 
                 decoration: BoxDecoration(
-                  color: const Color(0xFF86FF3C),
-
-                  borderRadius: BorderRadius.circular(10),
+                  gradient: FormaColors.primaryGradient,
+                  borderRadius: BorderRadius.circular(11),
                 ),
-
-                child: const Center(
-                  child: Text('🤖', style: TextStyle(fontSize: 17)),
+                child: const Icon(
+                  Icons.smart_toy_rounded,
+                  color: FormaColors.onPrimary,
+                  size: 18,
                 ),
               ),
             ),
@@ -740,7 +744,14 @@ class _ChatBubble extends StatelessWidget {
                   ),
 
                   decoration: BoxDecoration(
-                    color: isUser ? const Color(0xFF8BFF38) : cardColor,
+                    color: isUser ? null : cardColor,
+                    gradient: isUser
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF0E5A56), Color(0xFF0C2A3A)],
+                          )
+                        : null,
 
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(19),
@@ -756,8 +767,8 @@ class _ChatBubble extends StatelessWidget {
                         ? null
                         : Border.all(
                             color: isDark
-                                ? const Color(0xFF303130)
-                                : const Color(0xFFDCE5DD),
+                                ? const Color(0xFF22314F)
+                                : const Color(0xFFDCE4EE),
                           ),
                   ),
 
@@ -765,7 +776,7 @@ class _ChatBubble extends StatelessWidget {
                     message.text,
                     textDirection: _messageDirection(message.text),
                     baseStyle: TextStyle(
-                      color: isUser ? Colors.black : primaryTextColor,
+                      color: isUser ? Colors.white : primaryTextColor,
                       fontSize: 14,
                       height: 1.45,
                       fontWeight: FontWeight.w500,
@@ -819,12 +830,12 @@ class _MessageInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
       decoration: BoxDecoration(
         color: cardColor,
-
-        border: Border(top: BorderSide(color: borderColor, width: 1)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor),
       ),
 
       child: Row(
@@ -852,10 +863,7 @@ class _MessageInput extends StatelessWidget {
                 hintStyle: TextStyle(color: secondaryTextColor, fontSize: 13),
 
                 filled: true,
-
-                fillColor: isDark
-                    ? const Color(0xFF101110)
-                    : const Color(0xFFF1F4F1),
+                fillColor: Colors.transparent,
 
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -864,7 +872,6 @@ class _MessageInput extends StatelessWidget {
 
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(18),
-
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -880,26 +887,18 @@ class _MessageInput extends StatelessWidget {
           // ==================================================
           // SEND BUTTON
           // ==================================================
-          SizedBox(
-            width: 45,
-            height: 45,
-
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: FormaColors.primaryGradient,
+              shape: BoxShape.circle,
+            ),
             child: IconButton(
               onPressed: onSend,
-
               padding: EdgeInsets.zero,
-
-              style: IconButton.styleFrom(
-                backgroundColor: const Color(0xFF86FF3C),
-
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-
+              constraints: const BoxConstraints.tightFor(width: 46, height: 46),
               icon: const Icon(
-                Icons.arrow_upward,
-                color: Colors.black,
+                Icons.arrow_upward_rounded,
+                color: FormaColors.onPrimary,
                 size: 21,
               ),
             ),

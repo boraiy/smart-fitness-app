@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 import 'post_workout_report_page.dart';
 
 /// Picks the requested lens when the device has one.
@@ -178,7 +179,7 @@ class LiveWorkoutPage extends StatefulWidget {
 }
 
 class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
-  static const Color neonGreen = Color(0xFF86FF3C);
+  static const Color neonGreen = FormaColors.primary;
 
   CameraController? _camera;
   CameraDescription? _cameraDescription;
@@ -841,7 +842,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     final isArabic = widget.isArabic;
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: FormaColors.darkBackground,
       body: SafeArea(
         child: Stack(
           fit: StackFit.expand,
@@ -895,7 +896,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                 label: Text(widget.isArabic ? 'إعادة المحاولة' : 'Retry'),
                 style: FilledButton.styleFrom(
                   backgroundColor: neonGreen,
-                  foregroundColor: Colors.black,
+                  foregroundColor: FormaColors.onPrimary,
                 ),
               ),
             ],
@@ -935,9 +936,9 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
       child: Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.55),
+          color: FormaColors.formaNavy.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white12),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -978,9 +979,9 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.55),
+              color: FormaColors.formaNavy.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white12),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -989,7 +990,9 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                   width: 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: _socketConnected ? neonGreen : Colors.orange,
+                    color: _socketConnected
+                        ? FormaColors.accent
+                        : FormaColors.warning,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -1001,7 +1004,9 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                       ? (isArabic ? 'بيعيد الاتصال…' : 'RECONNECTING…')
                       : (isArabic ? 'غير متصل' : 'OFFLINE'),
                   style: TextStyle(
-                    color: _socketConnected ? neonGreen : Colors.orange,
+                    color: _socketConnected
+                        ? FormaColors.accent
+                        : FormaColors.warning,
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 0.6,
@@ -1083,11 +1088,11 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.66),
-              borderRadius: BorderRadius.circular(18),
+              color: FormaColors.formaNavy.withValues(alpha: 0.82),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: _hasMistake
-                    ? Colors.orangeAccent.withValues(alpha: 0.75)
+                    ? FormaColors.warning.withValues(alpha: 0.75)
                     : Colors.white12,
               ),
             ),
@@ -1101,7 +1106,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                         padding: EdgeInsets.only(right: 8),
                         child: Icon(
                           Icons.warning_amber_rounded,
-                          color: Colors.orangeAccent,
+                          color: FormaColors.warning,
                           size: 18,
                         ),
                       ),
@@ -1125,7 +1130,9 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                         style: TextStyle(
                           color: tip == null
                               ? Colors.white70
-                              : (_hasMistake ? Colors.orangeAccent : neonGreen),
+                              : (_hasMistake
+                                    ? FormaColors.warning
+                                    : Colors.white),
                           fontSize: 13,
                           height: 1.4,
                           fontWeight: FontWeight.w700,
@@ -1143,7 +1150,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                           ? TextDirection.rtl
                           : TextDirection.ltr,
                       style: const TextStyle(
-                        color: Colors.orange,
+                        color: FormaColors.warning,
                         fontSize: 11,
                         height: 1.3,
                       ),
@@ -1168,8 +1175,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                     Flexible(
                       child: Text(
                         '${_directionText(_direction)}  •  '
-                        '${_phase.isEmpty ? 'ready' : _phase}  •  $_orientation  '
-                        '•  sent $_framesSent  •  results $_messagesReceived',
+                        '${_phase.isEmpty ? (isArabic ? 'جاهز' : 'Ready') : _phase}',
                         style: const TextStyle(
                           color: Colors.white38,
                           fontSize: 11,
@@ -1190,8 +1196,11 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
                       ),
                       style: FilledButton.styleFrom(
                         backgroundColor: neonGreen,
-                        foregroundColor: Colors.black,
+                        foregroundColor: FormaColors.onPrimary,
                         visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                     if (!_socketConnected)
@@ -1240,9 +1249,9 @@ class _RoundIconButton extends StatelessWidget {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.50),
+          color: FormaColors.formaNavy.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white12),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
         ),
         child: Icon(icon, color: iconColor, size: 22),
       ),
@@ -1267,7 +1276,7 @@ class _CameraChoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = Color(0xFF86FF3C);
+    const activeColor = FormaColors.primary;
 
     return Semantics(
       button: true,
@@ -1289,13 +1298,13 @@ class _CameraChoiceButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 15,
-                color: selected ? Colors.black : Colors.white70,
+                color: selected ? FormaColors.onPrimary : Colors.white70,
               ),
               const SizedBox(width: 5),
               Text(
                 label,
                 style: TextStyle(
-                  color: selected ? Colors.black : Colors.white70,
+                  color: selected ? FormaColors.onPrimary : Colors.white70,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1325,9 +1334,9 @@ class _StatCard extends StatelessWidget {
       width: 88,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
+        color: FormaColors.formaNavy.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
       ),
       child: Column(
         children: [
@@ -1337,7 +1346,8 @@ class _StatCard extends StatelessWidget {
               color: color,
               fontSize: 27,
               height: 1,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 5),
@@ -1428,7 +1438,7 @@ class _LivePosePainter extends CustomPainter {
     }
 
     final bonePaint = Paint()
-      ..color = const Color(0xFF86FF3C)
+      ..color = FormaColors.accent
       ..strokeWidth = 3.2
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -1445,16 +1455,16 @@ class _LivePosePainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     final jointBorder = Paint()
-      ..color = const Color(0xFF86FF3C)
+      ..color = FormaColors.primary
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
     final faultyFill = Paint()
-      ..color = Colors.redAccent
+      ..color = FormaColors.danger
       ..style = PaintingStyle.fill;
 
     final faultyRing = Paint()
-      ..color = Colors.orangeAccent
+      ..color = FormaColors.warning
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
 

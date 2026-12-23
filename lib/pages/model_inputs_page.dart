@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 import 'dashboard_page.dart';
 import 'login_page.dart';
 
@@ -38,7 +39,7 @@ class ModelInputsPage extends StatefulWidget {
 }
 
 class _ModelInputsPageState extends State<ModelInputsPage> {
-  static const Color neonGreen = Color(0xFF86FF3C);
+  static const Color neonGreen = FormaColors.primary;
 
   int _trainingDays = 3;
   int _mealsPerDay = 4;
@@ -144,7 +145,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
                 ? 'الحد الأقصى للميزانية لازم يكون أكبر من الحد الأدنى.'
                 : 'Maximum budget must be greater than minimum budget.',
           ),
-          backgroundColor: const Color(0xFFB00020),
+          backgroundColor: const Color(0xFFD64533),
         ),
       );
       return;
@@ -171,7 +172,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
                 ? 'سجّل دخول وكمّل بيانات الجسم الأول.'
                 : 'Sign in and complete your body data first.',
           ),
-          backgroundColor: const Color(0xFFB00020),
+          backgroundColor: const Color(0xFFD64533),
         ),
       );
       if (userId == null) {
@@ -233,7 +234,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(onboarding.message),
-          backgroundColor: const Color(0xFFB00020),
+          backgroundColor: const Color(0xFFD64533),
         ),
       );
       return;
@@ -287,7 +288,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
                     ? 'Profile saved and your plan is ready.'
                     : 'Profile saved. Your plan will generate when the server responds.'),
         ),
-        backgroundColor: const Color(0xFF1B5E20),
+        backgroundColor: const Color(0xFF0B7C74),
       ),
     );
 
@@ -309,172 +310,174 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     final backgroundColor = isDark
-        ? const Color(0xFF090909)
-        : const Color(0xFFF5F8F5);
-    final cardColor = isDark ? const Color(0xFF191919) : Colors.white;
-    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
+        ? const Color(0xFF070D18)
+        : const Color(0xFFF4F7FA);
+    final cardColor = isDark ? const Color(0xFF0E1728) : Colors.white;
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF0C1A2E);
     final secondaryTextColor = isDark
-        ? const Color(0xFF909090)
-        : const Color(0xFF68756C);
+        ? const Color(0xFF93A4BC)
+        : const Color(0xFF5B6B82);
     final inactiveProgressColor = isDark
-        ? const Color(0xFF292929)
-        : const Color(0xFFD5DDD7);
+        ? const Color(0xFF142036)
+        : const Color(0xFFDCE4EE);
 
     return Scaffold(
       backgroundColor: backgroundColor,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildBackButton(primaryTextColor, cardColor, isDark),
+      body: FormaBackground(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildBackButton(primaryTextColor, cardColor, isDark),
 
-                      const SizedBox(height: 18),
-
-                      Row(
-                        children: List.generate(4, (index) {
-                          return Expanded(
-                            child: Container(
-                              height: 3,
-                              margin: EdgeInsets.only(
-                                right: isArabic && index < 3 ? 7 : 0,
-                                left: !isArabic && index < 3 ? 7 : 0,
-                              ),
-                              decoration: BoxDecoration(
-                                color: neonGreen,
-                                borderRadius: BorderRadius.circular(10),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: neonGreen.withValues(alpha: 0.35),
-                                    blurRadius: 6,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-
-                      const SizedBox(height: 30),
-
-                      Text(
-                        isArabic ? 'إعدادات الخطة' : 'Plan inputs',
-                        textDirection: isArabic
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
-                        style: TextStyle(
-                          color: primaryTextColor,
-                          fontSize: 29,
-                          fontWeight: FontWeight.w900,
-                          height: 1.1,
+                        const SizedBox(height: 22),
+                        FormaEyebrow(
+                          isArabic
+                              ? 'الإعداد • الخطوة الأخيرة'
+                              : 'Setup • Final step',
                         ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      Text(
-                        isArabic
-                            ? 'الأيام والوجبات والميزانية بتاعة الموديل'
-                            : 'Days, meals and budget used by the AI model',
-                        textDirection: isArabic
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
-                        style: TextStyle(
-                          color: secondaryTextColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                        const SizedBox(height: 12),
+                        Row(
+                          children: List.generate(4, (index) {
+                            return Expanded(
+                              child: Container(
+                                height: 5,
+                                margin: EdgeInsets.only(
+                                  right: isArabic && index < 3 ? 7 : 0,
+                                  left: !isArabic && index < 3 ? 7 : 0,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: FormaColors.primaryGradient,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            );
+                          }),
                         ),
-                      ),
 
-                      const SizedBox(height: 28),
+                        const SizedBox(height: 30),
 
-                      _buildLocationCard(
-                        isArabic: isArabic,
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
+                        Text(
+                          isArabic ? 'إعدادات الخطة' : 'Plan inputs',
+                          textDirection: isArabic
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          style: TextStyle(
+                            color: primaryTextColor,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                            height: 1.1,
+                          ),
+                        ),
 
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
-                      _buildStepCard(
-                        title: isArabic ? 'أيام التمرين' : 'TRAINING DAYS',
-                        value: '$_trainingDays',
-                        unit: isArabic ? 'أيام/أسبوع' : 'days/week',
-                        hint: isArabic
-                            ? 'عدد الأيام اللي الموديل هيخطط لها'
-                            : 'How many days the model should plan',
-                        valueDouble: _trainingDays
-                            .clamp(2, _trainingLocation == 'home' ? 6 : 5)
-                            .toDouble(),
-                        min: 2,
-                        max: _trainingLocation == 'home' ? 6 : 5,
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                        inactiveProgressColor: inactiveProgressColor,
-                        onChanged: (value) {
-                          setState(() => _trainingDays = value.round());
-                        },
-                      ),
+                        Text(
+                          isArabic
+                              ? 'الأيام والوجبات والميزانية بتاعة الموديل'
+                              : 'Days, meals and budget used by the AI model',
+                          textDirection: isArabic
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          style: TextStyle(
+                            color: secondaryTextColor,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
 
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 28),
 
-                      _buildStepCard(
-                        title: isArabic ? 'وجبات اليوم' : 'MEALS PER DAY',
-                        value: '$_mealsPerDay',
-                        unit: isArabic ? 'وجبات' : 'meals',
-                        hint: isArabic
-                            ? 'عدد الوجبات في الخطة الغذائية'
-                            : 'Meals included in the nutrition plan',
-                        valueDouble: _mealsPerDay.toDouble(),
-                        min: 3,
-                        max: 6,
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                        inactiveProgressColor: inactiveProgressColor,
-                        onChanged: (value) {
-                          setState(() => _mealsPerDay = value.round());
-                        },
-                      ),
+                        _buildLocationCard(
+                          isArabic: isArabic,
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
 
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 14),
 
-                      _buildLevelCard(
-                        isArabic: isArabic,
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
+                        _buildStepCard(
+                          title: isArabic ? 'أيام التمرين' : 'TRAINING DAYS',
+                          value: '$_trainingDays',
+                          unit: isArabic ? 'أيام/أسبوع' : 'days/week',
+                          hint: isArabic
+                              ? 'عدد الأيام اللي الموديل هيخطط لها'
+                              : 'How many days the model should plan',
+                          valueDouble: _trainingDays
+                              .clamp(2, _trainingLocation == 'home' ? 6 : 5)
+                              .toDouble(),
+                          min: 2,
+                          max: _trainingLocation == 'home' ? 6 : 5,
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                          inactiveProgressColor: inactiveProgressColor,
+                          onChanged: (value) {
+                            setState(() => _trainingDays = value.round());
+                          },
+                        ),
 
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 14),
 
-                      _buildBudgetCard(
-                        isArabic: isArabic,
-                        cardColor: cardColor,
-                        primaryTextColor: primaryTextColor,
-                        secondaryTextColor: secondaryTextColor,
-                      ),
+                        _buildStepCard(
+                          title: isArabic ? 'وجبات اليوم' : 'MEALS PER DAY',
+                          value: '$_mealsPerDay',
+                          unit: isArabic ? 'وجبات' : 'meals',
+                          hint: isArabic
+                              ? 'عدد الوجبات في الخطة الغذائية'
+                              : 'Meals included in the nutrition plan',
+                          valueDouble: _mealsPerDay.toDouble(),
+                          min: 3,
+                          max: 6,
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                          inactiveProgressColor: inactiveProgressColor,
+                          onChanged: (value) {
+                            setState(() => _mealsPerDay = value.round());
+                          },
+                        ),
 
-                      const SizedBox(height: 30),
+                        const SizedBox(height: 14),
 
-                      _buildSaveButton(isArabic, primaryTextColor),
+                        _buildLevelCard(
+                          isArabic: isArabic,
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
 
-                      const SizedBox(height: 8),
-                    ],
+                        const SizedBox(height: 14),
+
+                        _buildBudgetCard(
+                          isArabic: isArabic,
+                          cardColor: cardColor,
+                          primaryTextColor: primaryTextColor,
+                          secondaryTextColor: secondaryTextColor,
+                        ),
+
+                        const SizedBox(height: 30),
+
+                        _buildSaveButton(isArabic, primaryTextColor),
+
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -502,7 +505,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
           style: IconButton.styleFrom(
             backgroundColor: cardColor,
             side: BorderSide(
-              color: isDark ? const Color(0xFF292929) : const Color(0xFFDCE5DD),
+              color: isDark ? const Color(0xFF142036) : const Color(0xFFDCE4EE),
             ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -532,8 +535,8 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: inactiveProgressColor.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,7 +612,9 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
             decoration: BoxDecoration(
               color: selected
-                  ? neonGreen.withValues(alpha: 0.16)
+                  ? (Theme.of(context).brightness == Brightness.dark
+                        ? FormaColors.darkSurfaceRaised
+                        : const Color(0xFFEFF6E3))
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
@@ -625,15 +630,23 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
                 Icon(
                   icon,
                   size: 18,
-                  color: selected ? neonGreen : secondaryTextColor,
+                  color: selected
+                      ? (Theme.of(context).brightness == Brightness.dark
+                            ? neonGreen
+                            : FormaColors.primaryDark)
+                      : secondaryTextColor,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? neonGreen : primaryTextColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: primaryTextColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -648,8 +661,8 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cardColor),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,9 +678,17 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
           const SizedBox(height: 12),
           Row(
             children: [
-              choice('gym', isArabic ? 'الجيم' : 'Gym', Icons.fitness_center),
+              choice(
+                'gym',
+                isArabic ? 'جيم' : 'Gym',
+                Icons.calendar_month_rounded,
+              ),
               const SizedBox(width: 10),
-              choice('home', isArabic ? 'المنزل' : 'Home', Icons.home_rounded),
+              choice(
+                'home',
+                isArabic ? 'منزل' : 'Home',
+                Icons.videocam_rounded,
+              ),
             ],
           ),
         ],
@@ -692,8 +713,8 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cardColor),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,35 +727,22 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
               fontWeight: FontWeight.w900,
             ),
           ),
-          const SizedBox(height: 10),
-          DropdownButton<String>(
-            value: _fitnessLevel,
-            isExpanded: true,
-            underline: const SizedBox(),
-            dropdownColor: cardColor,
-            icon: const Icon(Icons.keyboard_arrow_down, color: neonGreen),
-            items: labels.keys.map((key) {
-              return DropdownMenuItem<String>(
-                value: key,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Text(
-                    labels[key] ?? key,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: primaryTextColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final entry in labels.entries) ...[
+                Expanded(
+                  child: Center(
+                    child: FormaPill(
+                      label: entry.value,
+                      selected: _fitnessLevel == entry.key,
+                      onTap: () => setState(() => _fitnessLevel = entry.key),
                     ),
                   ),
                 ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() => _fitnessLevel = value);
-            },
+                if (entry.key != labels.keys.last) const SizedBox(width: 8),
+              ],
+            ],
           ),
         ],
       ),
@@ -748,20 +756,7 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
     required Color secondaryTextColor,
   }) {
     InputDecoration decoration(String label) {
-      return InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: secondaryTextColor, fontSize: 12),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: secondaryTextColor.withValues(alpha: .4),
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: neonGreen),
-        ),
-      );
+      return InputDecoration(labelText: label);
     }
 
     return Container(
@@ -769,8 +764,8 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cardColor),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -818,25 +813,12 @@ class _ModelInputsPageState extends State<ModelInputsPage> {
   }
 
   Widget _buildSaveButton(bool isArabic, Color primaryTextColor) {
-    return SizedBox(
-      width: double.infinity,
-      height: 62,
-      child: ElevatedButton(
-        onPressed: _isSaving || !_loaded ? null : _saveAndGenerate,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: neonGreen,
-          foregroundColor: Colors.black,
-          disabledBackgroundColor: neonGreen.withValues(alpha: 0.45),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        child: Text(
-          isArabic ? 'توليد الخطة' : 'Generate plan',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-        ),
-      ),
+    return FormaPrimaryButton(
+      label: isArabic ? 'توليد الخطة' : 'Generate plan',
+      icon: Icons.auto_awesome_rounded,
+      loading: _isSaving,
+      height: 58,
+      onPressed: _isSaving || !_loaded ? null : _saveAndGenerate,
     );
   }
 }

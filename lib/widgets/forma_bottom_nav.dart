@@ -75,9 +75,13 @@ class FormaBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final muted = isDark ? Colors.white54 : const Color(0xFF68756C);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final selectedColor = isDark
+        ? FormaColors.primary
+        : FormaColors.primaryDark;
 
     final items = <(IconData, IconData, String, String)>[
       (Icons.home_outlined, Icons.home_rounded, 'Home', 'الرئيسية'),
@@ -92,106 +96,94 @@ class FormaBottomNavBar extends StatelessWidget {
       (Icons.person_outline_rounded, Icons.person_rounded, 'Profile', 'الحساب'),
     ];
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0A120E) : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? FormaColors.darkBorder : FormaColors.lightBorder,
-          ),
+    // Floating pill bar: navy surface, hairline border, one raised
+    // gradient coach button in the centre. Selected tab = lime icon +
+    // label with a soft pill behind it; everything else stays quiet.
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        decoration: BoxDecoration(
+          color: isDark
+              ? FormaColors.darkSurface.withValues(alpha: 0.97)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: theme.colorScheme.outline),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.10),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-            blurRadius: 18,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: List.generate(items.length, (index) {
-              final selected = currentIndex == index;
-              final item = items[index];
-              final isCoach = index == coachIndex;
-              return Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: selected,
-                  label: isArabic ? item.$4 : item.$3,
-                  child: InkWell(
-                    onTap: () => _open(context, index),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            width: isCoach ? 52 : 42,
-                            height: isCoach ? 52 : 34,
-                            decoration: BoxDecoration(
-                              gradient: isCoach
-                                  ? FormaColors.primaryGradient
-                                  : null,
-                              color: isCoach
-                                  ? null
-                                  : selected
-                                  ? FormaColors.primary.withValues(alpha: 0.16)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(
-                                isCoach ? 18 : 12,
-                              ),
-                              boxShadow: isCoach
-                                  ? [
-                                      BoxShadow(
-                                        color: FormaColors.primary.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                        blurRadius: 14,
-                                        offset: const Offset(0, 5),
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Icon(
-                              selected ? item.$2 : item.$1,
-                              color: isCoach
-                                  ? Colors.black
-                                  : selected
-                                  ? FormaColors.primary
-                                  : muted,
-                              size: isCoach ? 27 : 22,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: List.generate(items.length, (index) {
+            final selected = currentIndex == index;
+            final item = items[index];
+            final isCoach = index == coachIndex;
+            return Expanded(
+              child: Semantics(
+                button: true,
+                selected: selected,
+                label: isArabic ? item.$4 : item.$3,
+                child: InkWell(
+                  onTap: () => _open(context, index),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: isCoach ? 54 : 46,
+                          height: isCoach ? 54 : 34,
+                          decoration: BoxDecoration(
+                            gradient: isCoach
+                                ? FormaColors.primaryGradient
+                                : null,
+                            color: isCoach
+                                ? null
+                                : selected
+                                ? FormaColors.primary.withValues(alpha: 0.16)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              isCoach ? 19 : 12,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            isArabic ? item.$4 : item.$3,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: selected || isCoach
-                                  ? FormaColors.primary
-                                  : muted,
-                              fontSize: 9.5,
-                              fontWeight: selected || isCoach
-                                  ? FontWeight.w900
-                                  : FontWeight.w600,
-                            ),
+                          child: Icon(
+                            selected ? item.$2 : item.$1,
+                            color: isCoach
+                                ? FormaColors.onPrimary
+                                : selected
+                                ? selectedColor
+                                : muted,
+                            size: isCoach ? 28 : 22,
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          isArabic ? item.$4 : item.$3,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: selected || isCoach ? selectedColor : muted,
+                            fontSize: 9.5,
+                            fontWeight: selected || isCoach
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              );
-            }),
-          ),
+              ),
+            );
+          }),
         ),
       ),
     );
@@ -208,23 +200,56 @@ class AiCoachFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    return FloatingActionButton.extended(
-      heroTag: 'ai-coach-fab',
-      onPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => AICoachPage(
-              onLocaleChanged: onLocaleChanged,
-              onThemeChanged: onThemeChanged,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: FormaColors.primaryGradient,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AICoachPage(
+                  onLocaleChanged: onLocaleChanged,
+                  onThemeChanged: onThemeChanged,
+                ),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.smart_toy_rounded,
+                  color: FormaColors.onPrimary,
+                  size: 22,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isArabic ? 'المدرب الذكي' : 'AI Coach',
+                  style: const TextStyle(
+                    color: FormaColors.onPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-      },
-      icon: const Icon(Icons.smart_toy_rounded),
-      label: Text(
-        isArabic ? 'المدرب الذكي' : 'AI Coach',
-        style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
       ),
     );
   }

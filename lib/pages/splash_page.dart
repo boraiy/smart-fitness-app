@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_translation.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 import 'dashboard_page.dart';
 import 'login_page.dart';
 import 'register_page.dart';
@@ -26,8 +27,6 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> {
-  static const Color neonGreen = Color(0xFF86FF3C);
-
   @override
   void initState() {
     super.initState();
@@ -113,308 +112,207 @@ class _SplashPageState extends State<SplashPage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final t = AppLocalizations.of(context);
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    final backgroundColor = isDark
-        ? const Color(0xFF07100D)
-        : const Color(0xFFF4F7F4);
-
-    final primaryTextColor = isDark ? Colors.white : const Color(0xFF111111);
-
-    final secondaryTextColor = isDark
-        ? Colors.white70
-        : const Color(0xFF52705F);
-
-    final backgroundGradient = isDark
-        ? const [Color(0xFF18251F), Color(0xFF0B1210), Color(0xFF050807)]
-        : const [Color(0xFFE8F1EA), Color(0xFFF4F7F4), Colors.white];
-
-    final imageOverlay = isDark
-        ? [
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.18),
-            Colors.black.withValues(alpha: 0.72),
-          ]
-        : [
-            Colors.white.withValues(alpha: 0.02),
-            Colors.white.withValues(alpha: 0.04),
-            Colors.white.withValues(alpha: 0.10),
-          ];
-
+    // Cinematic hero: full-bleed athlete photo under a deep-navy wash,
+    // brand + controls up top, and every action gathered into one calm
+    // bottom sheet. Nothing competes with the two entry actions.
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: FormaColors.darkBackground,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Container(
+          Image.asset(
+            'assets/images/cbum.png',
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+          ),
+          const DecoratedBox(
             decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0.0, -0.15),
-                radius: 1.15,
-                colors: backgroundGradient,
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/cbum.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-            ),
-          ),
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: imageOverlay,
-                ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xCC070D18),
+                  Color(0x33070D18),
+                  Color(0xE6070D18),
+                  FormaColors.darkBackground,
+                ],
+                stops: [0, 0.34, 0.72, 1],
               ),
             ),
           ),
           SafeArea(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(26, 22, 26, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Row(
-                      children: [
-                        Text(
-                          'FORMA AI',
-                          style: TextStyle(
-                            color: primaryTextColor,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight > 700
+                      ? constraints.maxHeight
+                      : 700,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Row(
+                            children: [
+                              const Flexible(
+                                child: FormaLogoMark(
+                                  size: 38,
+                                  showWordmark: true,
+                                ),
+                              ),
+                              const Spacer(),
+                              FormaGhostIconButton(
+                                icon: isDark
+                                    ? Icons.light_mode_outlined
+                                    : Icons.dark_mode_outlined,
+                                tooltip: isDark ? 'Light mode' : 'Dark mode',
+                                onPressed: widget.onThemeChanged,
+                              ),
+                              const SizedBox(width: 8),
+                              _LanguageSwitcher(
+                                currentLocale: Localizations.localeOf(context),
+                                onLocaleChanged: widget.onLocaleChanged,
+                                isDark: true,
+                              ),
+                            ],
                           ),
                         ),
-                        const Spacer(),
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(
-                                    0xFF07130F,
-                                  ).withValues(alpha: 0.90)
-                                : Colors.white.withValues(alpha: 0.90),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF1B3B27)
-                                  : const Color(0xFFD5E4D8),
+                      ),
+                      const Spacer(),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FormaPill(
+                              label: t.aiPowered,
+                              icon: Icons.auto_awesome_rounded,
                             ),
-                          ),
-                          child: IconButton(
-                            onPressed: widget.onThemeChanged,
-                            padding: EdgeInsets.zero,
-                            tooltip: isDark ? 'Light Mode' : 'Dark Mode',
-                            icon: Icon(
-                              isDark
-                                  ? Icons.light_mode_outlined
-                                  : Icons.dark_mode_outlined,
-                              color: isDark
-                                  ? neonGreen
-                                  : const Color(0xFF111111),
-                              size: 21,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _LanguageSwitcher(
-                          currentLocale: Localizations.localeOf(context),
-                          onLocaleChanged: widget.onLocaleChanged,
-                          isDark: isDark,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 60),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 9,
-                    ),
-                    decoration: BoxDecoration(
-                      color: neonGreen.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(
-                        color: neonGreen.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    child: Text(
-                      t.aiPowered,
-                      textDirection: _getTextDirection(context),
-                      style: const TextStyle(
-                        color: neonGreen,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      t.mainTitle,
-                      textDirection: _getTextDirection(context),
-                      textAlign: _getTextAlign(context),
-                      style: TextStyle(
-                        color: primaryTextColor,
-                        fontSize: 38,
-                        height: 0.98,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      t.description,
-                      textDirection: _getTextDirection(context),
-                      textAlign: _getTextAlign(context),
-                      style: TextStyle(
-                        color: primaryTextColor,
-                        fontSize: 15,
-                        height: 1.45,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      t.startJourney,
-                      textDirection: _getTextDirection(context),
-                      textAlign: _getTextAlign(context),
-                      style: TextStyle(
-                        color: secondaryTextColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (_checkingSession)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 18),
-                      child: Center(
-                        child: CircularProgressIndicator(color: neonGreen),
-                      ),
-                    )
-                  else ...[
-                    SizedBox(
-                      width: double.infinity,
-                      height: 62,
-                      child: ElevatedButton.icon(
-                        onPressed: _openLogin,
-                        icon: const Icon(Icons.login_rounded),
-                        label: Text(
-                          Localizations.localeOf(context).languageCode == 'ar'
-                              ? 'تسجيل الدخول'
-                              : 'Sign in',
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: neonGreen,
-                          foregroundColor: Colors.black,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(22),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 58,
-                      child: OutlinedButton.icon(
-                        onPressed: _openRegister,
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
-                        label: Text(
-                          Localizations.localeOf(context).languageCode == 'ar'
-                              ? 'إنشاء حساب جديد'
-                              : 'Create account',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: primaryTextColor,
-                          backgroundColor: backgroundColor.withValues(
-                            alpha: 0.55,
-                          ),
-                          side: BorderSide(
-                            color: neonGreen.withValues(alpha: 0.65),
-                            width: 1.4,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(22),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  Text(
-                    Localizations.localeOf(context).languageCode == 'ar'
-                        ? 'مشروع تخرج 2025–2026 • إشراف د. نهال طارق حسن'
-                        : 'Graduation Project 2025–2026 • Supervised by Dr. Nehal Tarek Hassan',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: secondaryTextColor,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  GestureDetector(
-                    onTap: () => ApiService.showServerSettingsDialog(context),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.dns_outlined,
-                            color: neonGreen,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              Localizations.localeOf(context).languageCode ==
-                                      'ar'
-                                  ? 'رابط السيرفر  •  ${ApiService.baseUrl}'
-                                  : 'Server URL  •  ${ApiService.baseUrl}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
+                            const SizedBox(height: 16),
+                            Text(
+                              t.mainTitle,
+                              textDirection: _getTextDirection(context),
+                              textAlign: _getTextAlign(context),
                               style: const TextStyle(
-                                color: neonGreen,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                fontSize: 40,
+                                height: 1.04,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -1,
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 12),
+                            Text(
+                              t.description,
+                              textDirection: _getTextDirection(context),
+                              textAlign: _getTextAlign(context),
+                              style: const TextStyle(
+                                color: Color(0xFFC4D2E4),
+                                fontSize: 14.5,
+                                height: 1.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? FormaColors.darkSurface.withValues(alpha: 0.94)
+                              : Colors.white.withValues(alpha: 0.97),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(
+                            color: isDark
+                                ? FormaColors.darkBorder
+                                : FormaColors.lightBorder,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              t.startJourney,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isDark
+                                    ? FormaColors.darkTextMuted
+                                    : FormaColors.lightTextMuted,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            if (_checkingSession)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 14),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: FormaColors.accent,
+                                  ),
+                                ),
+                              )
+                            else ...[
+                              FormaPrimaryButton(
+                                label: isArabic ? 'تسجيل الدخول' : 'Sign in',
+                                icon: Icons.login_rounded,
+                                onPressed: _openLogin,
+                              ),
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: _openRegister,
+                                icon: const Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                  size: 19,
+                                ),
+                                label: Text(
+                                  isArabic
+                                      ? 'إنشاء حساب جديد'
+                                      : 'Create account',
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+                            Text(
+                              isArabic
+                                  ? 'مشروع تخرج 2025–2026 • إشراف د. نهال طارق حسن'
+                                  : 'Graduation Project 2025–2026 • Supervised by Dr. Nehal Tarek Hassan',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isDark
+                                    ? FormaColors.darkTextMuted
+                                    : FormaColors.lightTextMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  ApiService.showServerSettingsDialog(context),
+                              icon: const Icon(Icons.dns_outlined, size: 15),
+                              label: Text(
+                                isArabic
+                                    ? 'رابط السيرفر  •  ${ApiService.baseUrl}'
+                                    : 'Server URL  •  ${ApiService.baseUrl}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                ],
+                ),
               ),
             ),
           ),
@@ -458,16 +356,12 @@ class _LanguageSwitcher extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Container(
-        height: 42,
+        height: 38,
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: isDark
-              ? const Color(0xFF07130F).withValues(alpha: 0.90)
-              : Colors.white.withValues(alpha: 0.90),
+          color: FormaColors.darkSurface.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark ? const Color(0xFF1B3B27) : const Color(0xFFD5E4D8),
-          ),
+          border: Border.all(color: FormaColors.darkBorder),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -519,20 +413,16 @@ class _LanguageItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: selected ? const Color(0xFF86FF3C) : Colors.transparent,
+        color: selected ? FormaColors.primary : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         text,
         textDirection: TextDirection.ltr,
         style: TextStyle(
-          color: selected
-              ? Colors.black
-              : isDark
-              ? Colors.white70
-              : Colors.black54,
+          color: selected ? FormaColors.onPrimary : Colors.white70,
           fontSize: 11,
           fontWeight: FontWeight.w900,
           letterSpacing: 0.5,

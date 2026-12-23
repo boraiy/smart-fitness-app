@@ -6,13 +6,14 @@ import '../widgets/exercise_video_dialog.dart';
 import 'dashboard_page.dart';
 import 'post_workout_report_page.dart';
 import 'live_workout_page.dart';
+import '../theme/app_theme.dart';
 import '../widgets/forma_bottom_nav.dart';
 
 /// ============================================================
 /// FORMA AI - Main Color
 /// ============================================================
 
-const Color neonGreen = Color(0xFF86FF3C);
+const Color neonGreen = FormaColors.primary;
 
 /// ============================================================
 /// Helper
@@ -320,18 +321,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
     /// ========================================================
 
     final backgroundColor = isDark
-        ? const Color(0xFF090A09)
-        : const Color(0xFFF5F8F5);
+        ? const Color(0xFF070D18)
+        : const Color(0xFFF4F7FA);
 
-    final cardColor = isDark ? const Color(0xFF191A19) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF0E1728) : Colors.white;
 
     final secondaryTextColor = isDark
         ? Colors.white54
-        : const Color(0xFF68756C);
+        : const Color(0xFF5B6B82);
 
     final borderColor = isDark
-        ? const Color(0xFF2C302B)
-        : const Color(0xFFDCE5DD);
+        ? const Color(0xFF142036)
+        : const Color(0xFFDCE4EE);
 
     final currentExercise = _exercises.isEmpty
         ? null
@@ -356,282 +357,306 @@ class _WorkoutPageState extends State<WorkoutPage> {
       /// ======================================================
       /// Body
       /// ======================================================
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-
-            children: [
-              /// ==================================================
-              /// WORKOUT PREVIEW
-              /// ==================================================
-
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 90),
-                  child: Center(
-                    child: CircularProgressIndicator(color: neonGreen),
+      body: FormaBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  child: FormaPageHeader(
+                    eyebrow: _isHome
+                        ? (isArabic ? 'المنزل • رؤية AI' : 'Home • AI vision')
+                        : (isArabic ? 'الجيم • جدول' : 'Gym • Schedule'),
+                    title: isArabic ? 'التمرين' : 'Train',
+                    subtitle: _isHome
+                        ? (isArabic
+                              ? 'الكاميرا بتتابع حركتك وتعدّ التكرارات.'
+                              : 'The camera tracks your form and counts reps.')
+                        : (isArabic
+                              ? 'جدولك الأسبوعي وفيديو لكل تمرين.'
+                              : 'Your weekly schedule, with a video per exercise.'),
                   ),
-                )
-              else if (currentExercise != null)
-                _WorkoutPreview(
-                  isArabic: isArabic,
-                  isDark: isDark,
-                  isHomeMode: _isHome,
-                  exerciseName: isArabic
-                      ? currentExercise['arabicName']
-                      : currentExercise['name'],
-                  videoUrl: _resolveExerciseVideoUrl(currentExercise),
-                  isPlaying: _isPlaying,
-                  onBackPressed: _openDashboard,
-                  onPreviousPressed: _previousExercise,
-                  onPlayPressed: _openLiveTracking,
-                  onWatchVideoPressed: _openLiveTracking,
-                  onNextPressed: _nextExercise,
-                )
-              else
-                _EmptyTrainState(
-                  isArabic: isArabic,
-                  isHomeMode: _isHome,
-                  hasPlan: _plan != null,
-                  nextSessionLabel: _plan?.nextSession == null
-                      ? null
-                      : '${_plan!.nextSession!.weekdayFullLabel(isArabic)} • ${_plan!.nextSession!.name}',
-                  onNextSession: _plan?.nextSession == null
-                      ? null
-                      : () => _selectWeekday(_plan!.nextSession!.weekday),
                 ),
 
-              /// ==================================================
-              /// EXERCISE QUEUE
-              /// ==================================================
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-
-                  children: [
-                    SegmentedButton<String>(
-                      segments: [
-                        ButtonSegment(
-                          value: 'home',
-                          icon: const Icon(Icons.home_rounded, size: 18),
-                          label: Text(
-                            isArabic ? 'منزل • كاميرا AI' : 'Home • AI Camera',
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: 'gym',
-                          icon: const Icon(Icons.fitness_center, size: 18),
-                          label: Text(
-                            isArabic ? 'جيم • جدول أسبوعي' : 'Gym • Schedule',
-                          ),
-                        ),
-                      ],
-                      selected: {_trainingLocation},
-                      onSelectionChanged: _changingLocation
-                          ? null
-                          : (selection) => _changeLocation(selection.first),
-                      style: SegmentedButton.styleFrom(
-                        selectedBackgroundColor: neonGreen,
-                        selectedForegroundColor: Colors.black,
-                        minimumSize: const Size.fromHeight(48),
-                        textStyle: const TextStyle(fontWeight: FontWeight.w900),
-                      ),
+                /// ==================================================
+                /// WORKOUT PREVIEW
+                /// ==================================================
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 90),
+                    child: Center(
+                      child: CircularProgressIndicator(color: neonGreen),
                     ),
-                    const SizedBox(height: 16),
-                    if (!_isHome)
-                      _WeeklyScheduleTable(
-                        isArabic: isArabic,
-                        isDark: isDark,
-                        cardColor: cardColor,
-                        borderColor: borderColor,
-                        secondaryTextColor: secondaryTextColor,
-                        days: _plan?.days ?? const [],
-                        selectedWeekday: _selectedWeekday,
-                        todayWeekday: DateTime.now().weekday,
-                        onSelectWeekday: _selectWeekday,
-                      )
-                    else
-                      Text(
-                        isArabic
-                            ? '١٦ تمرين بكاميرا AI وفيديو شرح لكل تمرين'
-                            : '16 exercises with AI camera tracking and a tutorial video each',
-                        style: TextStyle(
-                          color: secondaryTextColor,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                  )
+                else if (currentExercise != null)
+                  _WorkoutPreview(
+                    isArabic: isArabic,
+                    isDark: isDark,
+                    isHomeMode: _isHome,
+                    exerciseName: isArabic
+                        ? currentExercise['arabicName']
+                        : currentExercise['name'],
+                    videoUrl: _resolveExerciseVideoUrl(currentExercise),
+                    isPlaying: _isPlaying,
+                    onBackPressed: _openDashboard,
+                    onPreviousPressed: _previousExercise,
+                    onPlayPressed: _openLiveTracking,
+                    onWatchVideoPressed: _openLiveTracking,
+                    onNextPressed: _nextExercise,
+                  )
+                else
+                  _EmptyTrainState(
+                    isArabic: isArabic,
+                    isHomeMode: _isHome,
+                    hasPlan: _plan != null,
+                    nextSessionLabel: _plan?.nextSession == null
+                        ? null
+                        : '${_plan!.nextSession!.weekdayFullLabel(isArabic)} • ${_plan!.nextSession!.name}',
+                    onNextSession: _plan?.nextSession == null
+                        ? null
+                        : () => _selectWeekday(_plan!.nextSession!.weekday),
+                  ),
+
+                /// ==================================================
+                /// EXERCISE QUEUE
+                /// ==================================================
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 120),
+
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
                         ),
-                      ),
-                    if (!_isHome && _exerciseItems.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      FilledButton.icon(
-                        onPressed: () {
-                          final session = _plan == null
-                              ? null
-                              : FitnessPlan.sessionForWeekday(
-                                  _plan!.days,
-                                  _selectedWeekday,
-                                );
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => PostWorkoutReportPage(
-                                mode: 'gym',
-                                gymDayName: session?.name ?? '',
-                                gymExercises: _exerciseItems,
-                                durationMinutes: session?.minutes ?? 0,
-                                onLocaleChanged: widget.onLocaleChanged,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _ModeToggle(
+                                selected: _isHome,
+                                icon: Icons.videocam_rounded,
+                                label: isArabic
+                                    ? 'منزل • كاميرا AI'
+                                    : 'Home • AI Camera',
+                                onTap: _changingLocation
+                                    ? null
+                                    : () => _changeLocation('home'),
                               ),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.assignment_turned_in_outlined),
-                        label: Text(
-                          isArabic
-                              ? 'خلصت الحصة — التقرير والتقييم'
-                              : 'Finish session — report & feedback',
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: neonGreen,
-                          foregroundColor: Colors.black,
-                          minimumSize: const Size.fromHeight(50),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: _ModeToggle(
+                                selected: !_isHome,
+                                icon: Icons.calendar_month_rounded,
+                                label: isArabic
+                                    ? 'جيم • جدول أسبوعي'
+                                    : 'Gym • Schedule',
+                                onTap: _changingLocation
+                                    ? null
+                                    : () => _changeLocation('gym'),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 14),
-
-                    // ==================================================
-                    // DATA SOURCE / LAST CV RESULT
-                    // ==================================================
-                    Text(
-                      isArabic
-                          ? 'المصدر: $_exerciseSource${_isHome && currentExercise != null ? ' • CV: ${currentExercise['cvExercise']}' : ''}'
-                          : 'Source: $_exerciseSource${_isHome && currentExercise != null ? ' • CV: ${currentExercise['cvExercise']}' : ''}',
-
-                      textDirection: isArabic
-                          ? TextDirection.rtl
-                          : TextDirection.ltr,
-
-                      maxLines: 2,
-
-                      overflow: TextOverflow.ellipsis,
-
-                      style: const TextStyle(
-                        color: neonGreen,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-
-                    if (_isHome && _lastResult != null) ...[
-                      const SizedBox(height: 10),
-
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: borderColor),
-                        ),
-                        child: Text(
+                      const SizedBox(height: 16),
+                      if (!_isHome)
+                        _WeeklyScheduleTable(
+                          isArabic: isArabic,
+                          isDark: isDark,
+                          cardColor: cardColor,
+                          borderColor: borderColor,
+                          secondaryTextColor: secondaryTextColor,
+                          days: _plan?.days ?? const [],
+                          selectedWeekday: _selectedWeekday,
+                          todayWeekday: DateTime.now().weekday,
+                          onSelectWeekday: _selectWeekday,
+                        )
+                      else
+                        Text(
                           isArabic
-                              ? 'آخر نتيجة AI: ${_lastResult!['reps'] ?? 0} تكرارات • جودة الأداء ${_lastResult!['form_score'] ?? 0}'
-                              : 'Last AI session: ${_lastResult!['reps'] ?? 0} reps • '
-                                    'form ${_lastResult!['form_score'] ?? 0}',
-                          textDirection: isArabic
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                              ? '١٦ تمرين بكاميرا AI وفيديو شرح لكل تمرين'
+                              : '16 exercises with AI camera tracking and a tutorial video each',
                           style: TextStyle(
                             color: secondaryTextColor,
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                    ],
-
-                    const SizedBox(height: 18),
-
-                    Text(
-                      _isHome
-                          ? (isArabic
-                                ? 'تمارين الكاميرا (16)'
-                                : 'AI Camera Exercises (16)')
-                          : (isArabic
-                                ? 'تمارين اليوم المختار'
-                                : 'Selected Day Exercises'),
-
-                      textDirection: isArabic
-                          ? TextDirection.rtl
-                          : TextDirection.ltr,
-
-                      style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF111111),
-
-                        fontSize: 16,
-
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    /// ==================================================
-                    /// Exercise Items
-                    /// ==================================================
-                    ...List.generate(_exercises.length, (index) {
-                      final exercise = _exercises[index];
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-
-                        child: _ExerciseQueueItem(
-                          number: index + 1,
-
-                          title: isArabic
-                              ? exercise['arabicName']
-                              : exercise['name'],
-
-                          subtitle: _isHome
-                              ? '${isArabic ? exercise['arabicSets'] : exercise['sets']} • ${exercise['cvExercise']}'
-                              : '${isArabic ? exercise['arabicSets'] : exercise['sets']}',
-
-                          isActive: index == _selectedExercise,
-
-                          isDark: isDark,
-
-                          cardColor: cardColor,
-
-                          borderColor: borderColor,
-
-                          primaryTextColor: isDark
-                              ? Colors.white
-                              : const Color(0xFF111111),
-
-                          secondaryTextColor: secondaryTextColor,
-
-                          isArabic: isArabic,
-
-                          onTap: () {
-                            _selectExercise(index);
+                      if (!_isHome && _exerciseItems.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          onPressed: () {
+                            final session = _plan == null
+                                ? null
+                                : FitnessPlan.sessionForWeekday(
+                                    _plan!.days,
+                                    _selectedWeekday,
+                                  );
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => PostWorkoutReportPage(
+                                  mode: 'gym',
+                                  gymDayName: session?.name ?? '',
+                                  gymExercises: _exerciseItems,
+                                  durationMinutes: session?.minutes ?? 0,
+                                  onLocaleChanged: widget.onLocaleChanged,
+                                ),
+                              ),
+                            );
                           },
-
-                          onWatchVideo: () {
-                            _openVideoDialogAndMaybeStart(index: index);
-                          },
+                          icon: const Icon(Icons.assignment_turned_in_outlined),
+                          label: Text(
+                            isArabic
+                                ? 'خلصت الحصة — التقرير والتقييم'
+                                : 'Finish session — report & feedback',
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: neonGreen,
+                            foregroundColor: FormaColors.onPrimary,
+                            minimumSize: const Size.fromHeight(52),
+                          ),
                         ),
-                      );
-                    }),
-                  ],
+                      ],
+                      const SizedBox(height: 14),
+
+                      // ==================================================
+                      // DATA SOURCE / LAST CV RESULT
+                      // ==================================================
+                      Text(
+                        isArabic
+                            ? 'المصدر: $_exerciseSource${_isHome && currentExercise != null ? ' • CV: ${currentExercise['cvExercise']}' : ''}'
+                            : 'Source: $_exerciseSource${_isHome && currentExercise != null ? ' • CV: ${currentExercise['cvExercise']}' : ''}',
+
+                        textDirection: isArabic
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
+
+                        maxLines: 2,
+
+                        overflow: TextOverflow.ellipsis,
+
+                        style: TextStyle(
+                          color: secondaryTextColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+
+                      if (_isHome && _lastResult != null) ...[
+                        const SizedBox(height: 10),
+
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: cardColor,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Text(
+                            isArabic
+                                ? 'آخر نتيجة AI: ${_lastResult!['reps'] ?? 0} تكرارات • جودة الأداء ${_lastResult!['form_score'] ?? 0}'
+                                : 'Last AI session: ${_lastResult!['reps'] ?? 0} reps • '
+                                      'form ${_lastResult!['form_score'] ?? 0}',
+                            textDirection: isArabic
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: secondaryTextColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 18),
+
+                      FormaSectionTitle(
+                        title: _isHome
+                            ? (isArabic
+                                  ? 'تمارين الكاميرا (16)'
+                                  : 'AI Camera Exercises (16)')
+                            : (isArabic
+                                  ? 'تمارين اليوم المختار'
+                                  : 'Selected Day Exercises'),
+                        subtitle: _isHome
+                            ? (isArabic
+                                  ? 'اختار تمرين وابدأ التتبع بالكاميرا.'
+                                  : 'Pick an exercise to start camera tracking.')
+                            : (isArabic
+                                  ? 'شاهد الفيديو قبل ما تبدأ الحصة.'
+                                  : 'Watch the video before your session.'),
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      /// ==================================================
+                      /// Exercise Items
+                      /// ==================================================
+                      ...List.generate(_exercises.length, (index) {
+                        final exercise = _exercises[index];
+
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+
+                          child: _ExerciseQueueItem(
+                            number: index + 1,
+
+                            title: isArabic
+                                ? exercise['arabicName']
+                                : exercise['name'],
+
+                            subtitle: _isHome
+                                ? '${isArabic ? exercise['arabicSets'] : exercise['sets']} • ${exercise['cvExercise']}'
+                                : '${isArabic ? exercise['arabicSets'] : exercise['sets']}',
+
+                            isActive: index == _selectedExercise,
+
+                            isDark: isDark,
+
+                            cardColor: cardColor,
+
+                            borderColor: borderColor,
+
+                            primaryTextColor: isDark
+                                ? Colors.white
+                                : const Color(0xFF0C1A2E),
+
+                            secondaryTextColor: secondaryTextColor,
+
+                            isArabic: isArabic,
+
+                            onTap: () {
+                              _selectExercise(index);
+                            },
+
+                            onWatchVideo: () {
+                              _openVideoDialogAndMaybeStart(index: index);
+                            },
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -677,11 +702,15 @@ class _WorkoutPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final thumbUrl = youtubeThumbnailUrl(videoUrl);
     return Container(
-      height: 380,
+      height: 348,
       width: double.infinity,
-
-      decoration: const BoxDecoration(color: Color(0xFF080909)),
-
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: FormaColors.darkBackground,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: FormaColors.darkBorder),
+      ),
       child: Stack(
         children: [
           /// ======================================================
@@ -690,7 +719,7 @@ class _WorkoutPreview extends StatelessWidget {
 
           Positioned.fill(
             child: Opacity(
-              opacity: 0.50,
+              opacity: 0.55,
 
               child: thumbUrl != null
                   ? Image.network(
@@ -719,9 +748,9 @@ class _WorkoutPreview extends StatelessWidget {
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Color(0xE6000000),
-                    Color(0x70000000),
-                    Color(0xF0000000),
+                    Color(0xCC070D18),
+                    Color(0x33070D18),
+                    Color(0xF2070D18),
                   ],
 
                   begin: Alignment.topCenter,
@@ -832,7 +861,7 @@ class _WorkoutPreview extends StatelessWidget {
                       color: Colors.black.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: const Color(0xFFFF3B30).withValues(alpha: 0.7),
+                        color: FormaColors.accent.withValues(alpha: 0.65),
                       ),
                     ),
                     child: Row(
@@ -840,7 +869,7 @@ class _WorkoutPreview extends StatelessWidget {
                       children: [
                         const Icon(
                           Icons.ondemand_video_rounded,
-                          color: Color(0xFFFF3B30),
+                          color: FormaColors.accent,
                           size: 16,
                         ),
                         const SizedBox(width: 6),
@@ -882,18 +911,9 @@ class _WorkoutPreview extends StatelessWidget {
                         width: 60,
                         height: 60,
 
-                        decoration: BoxDecoration(
-                          color: neonGreen,
-
-                          borderRadius: BorderRadius.circular(18),
-
-                          boxShadow: [
-                            BoxShadow(
-                              color: neonGreen.withValues(alpha: 0.25),
-
-                              blurRadius: 20,
-                            ),
-                          ],
+                        decoration: const BoxDecoration(
+                          gradient: FormaColors.primaryGradient,
+                          shape: BoxShape.circle,
                         ),
 
                         child: Icon(
@@ -901,7 +921,7 @@ class _WorkoutPreview extends StatelessWidget {
                               ? Icons.videocam_rounded
                               : Icons.play_arrow_rounded,
 
-                          color: Colors.black,
+                          color: FormaColors.onPrimary,
 
                           size: 30,
                         ),
@@ -1063,18 +1083,15 @@ class _ExerciseQueueItem extends StatelessWidget {
         decoration: BoxDecoration(
           color: isActive
               ? isDark
-                    ? const Color(0xFF16220F)
-                    : const Color(0xFFF0F8EA)
+                    ? const Color(0xFF142036)
+                    : const Color(0xFFEDF4E4)
               : cardColor,
 
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
 
           border: Border.all(
-            color: isActive
-                ? neonGreen.withValues(alpha: 0.45)
-                : Colors.transparent,
-
-            width: 1,
+            color: isActive ? neonGreen : Theme.of(context).colorScheme.outline,
+            width: isActive ? 1.5 : 1,
           ),
         ),
 
@@ -1087,10 +1104,10 @@ class _ExerciseQueueItem extends StatelessWidget {
 
               decoration: BoxDecoration(
                 color: isActive
-                    ? const Color(0xFF214718)
+                    ? FormaColors.primary
                     : isDark
-                    ? const Color(0xFF242524)
-                    : const Color(0xFFE5EAE5),
+                    ? const Color(0xFF142036)
+                    : const Color(0xFFEAEEF4),
 
                 borderRadius: BorderRadius.circular(11),
               ),
@@ -1100,7 +1117,9 @@ class _ExerciseQueueItem extends StatelessWidget {
                   '$number',
 
                   style: TextStyle(
-                    color: isActive ? neonGreen : secondaryTextColor,
+                    color: isActive
+                        ? FormaColors.onPrimary
+                        : secondaryTextColor,
 
                     fontSize: 13,
 
@@ -1163,9 +1182,9 @@ class _ExerciseQueueItem extends StatelessWidget {
               IconButton(
                 onPressed: onWatchVideo,
                 tooltip: isArabic ? 'فيديو التمرين' : 'Watch Video',
-                icon: const Icon(
+                icon: Icon(
                   Icons.ondemand_video_rounded,
-                  color: Color(0xFFFF3B30),
+                  color: isDark ? FormaColors.accent : FormaColors.accentDark,
                   size: 22,
                 ),
               ),
@@ -1190,7 +1209,7 @@ class _ExerciseQueueItem extends StatelessWidget {
                   isArabic ? 'نشط' : 'Active',
 
                   style: const TextStyle(
-                    color: Colors.black,
+                    color: FormaColors.onPrimary,
 
                     fontSize: 10,
 
@@ -1236,13 +1255,13 @@ class _WeeklyScheduleTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const weekOrder = [6, 7, 1, 2, 3, 4, 5];
-    final primaryText = isDark ? Colors.white : const Color(0xFF111111);
+    final primaryText = isDark ? Colors.white : const Color(0xFF0C1A2E);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor),
       ),
       child: Column(
@@ -1252,8 +1271,9 @@ class _WeeklyScheduleTable extends StatelessWidget {
             isArabic ? 'الجدول الأسبوعي' : 'Weekly Schedule',
             style: TextStyle(
               color: primaryText,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
             ),
           ),
           const SizedBox(height: 4),
@@ -1306,7 +1326,11 @@ class _WeeklyScheduleTable extends StatelessWidget {
                                 Text(
                                   labelDay.weekdayLabel(isArabic),
                                   style: TextStyle(
-                                    color: selected ? neonGreen : primaryText,
+                                    color: selected
+                                        ? (isDark
+                                              ? neonGreen
+                                              : FormaColors.primaryDark)
+                                        : primaryText,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w900,
                                   ),
@@ -1397,11 +1421,7 @@ class _EmptyTrainState extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 20, 16, 0),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF16351F), Color(0xFF07100D)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: FormaColors.heroGradient,
         borderRadius: BorderRadius.circular(26),
       ),
       child: Column(
@@ -1438,11 +1458,73 @@ class _EmptyTrainState extends StatelessWidget {
               ),
               style: FilledButton.styleFrom(
                 backgroundColor: neonGreen,
-                foregroundColor: Colors.black,
+                foregroundColor: FormaColors.onPrimary,
               ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// One half of the Home/Gym pill toggle on Train.
+class _ModeToggle extends StatelessWidget {
+  final bool selected;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _ModeToggle({
+    required this.selected,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          height: 48,
+          decoration: BoxDecoration(
+            gradient: selected ? FormaColors.primaryGradient : null,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected
+                    ? FormaColors.onPrimary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected
+                        ? FormaColors.onPrimary
+                        : theme.colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

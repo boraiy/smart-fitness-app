@@ -277,121 +277,166 @@ class _PostWorkoutReportPageState extends State<PostWorkoutReportPage> {
       appBar: AppBar(
         title: Text(isArabic ? 'تقرير التمرين' : 'Workout report'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: FormaColors.heroGradient,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.isHome
-                      ? (isArabic
-                            ? 'تقرير Vision — البيت'
-                            : 'Vision report — Home')
-                      : (isArabic
-                            ? 'تقرير الجيم — الجدول'
-                            : 'Gym report — Schedule'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                  ),
+      body: FormaBackground(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: FormaColors.heroGradient,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: FormaColors.darkBorder),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.isHome
-                      ? widget.exerciseName
-                      : (widget.gymDayName.isEmpty
-                            ? (isArabic ? 'حصة الجيم' : 'Gym session')
-                            : widget.gymDayName),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            gradient: FormaColors.primaryGradient,
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Icon(
+                            widget.isHome
+                                ? Icons.videocam_rounded
+                                : Icons.calendar_month_rounded,
+                            color: FormaColors.onPrimary,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        FormaPill(
+                          label: widget.isHome
+                              ? (isArabic
+                                    ? 'منزل • كاميرا AI'
+                                    : 'Home • AI camera')
+                              : (isArabic ? 'جيم • جدول' : 'Gym • Schedule'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      widget.isHome
+                          ? (isArabic
+                                ? 'تقرير Vision — البيت'
+                                : 'Vision report — Home')
+                          : (isArabic
+                                ? 'تقرير الجيم — الجدول'
+                                : 'Gym report — Schedule'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.isHome
+                          ? widget.exerciseName
+                          : (widget.gymDayName.isEmpty
+                                ? (isArabic ? 'حصة الجيم' : 'Gym session')
+                                : widget.gymDayName),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (widget.isHome) ..._homeBody(isArabic, scheme),
-          if (!widget.isHome) ..._gymBody(isArabic, scheme),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: (_saving || _saved) ? null : () => _save(isArabic),
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(_saved ? Icons.check_circle : Icons.save_outlined),
-            label: Text(
-              _saved
-                  ? (isArabic ? 'اتحفظ' : 'Saved')
-                  : (isArabic
-                        ? 'احفظ التقرير وحدّث خطتي'
-                        : 'Save report & update my plan'),
-            ),
-          ),
-          if (_status != null) ...[
-            const SizedBox(height: 14),
-            Text(
-              _status!,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.75),
-                fontWeight: FontWeight.w700,
-                height: 1.4,
               ),
-            ),
-          ],
-          if (_adaptation != null) ...[
-            const SizedBox(height: 20),
-            _resultCard(
-              isArabic ? 'تكيّف الحصة الجاية' : 'Next-session adaptation',
-              [
-                if (_adaptation!['adaptive_action'] != null)
-                  '${isArabic ? 'الإجراء' : 'Action'}: ${_adaptation!['adaptive_action']}',
-                if (_adaptation!['safety_status'] != null)
-                  '${isArabic ? 'حالة الأمان' : 'Safety'}: ${_adaptation!['safety_status']}',
-                if (_adaptation!['reason'] != null &&
-                    _adaptation!['reason'].toString().isNotEmpty)
-                  _adaptation!['reason'].toString(),
+              const SizedBox(height: 20),
+              if (widget.isHome) ..._homeBody(isArabic, scheme),
+              if (!widget.isHome) ..._gymBody(isArabic, scheme),
+              const SizedBox(height: 24),
+              FormaPrimaryButton(
+                label: _saved
+                    ? (isArabic ? 'اتحفظ' : 'Saved')
+                    : (isArabic
+                          ? 'احفظ التقرير وحدّث خطتي'
+                          : 'Save report & update my plan'),
+                icon: _saved ? Icons.check_circle_rounded : Icons.save_outlined,
+                loading: _saving,
+                onPressed: (_saving || _saved) ? null : () => _save(isArabic),
+              ),
+              if (_status != null) ...[
+                const SizedBox(height: 14),
+                FormaCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const FormaIconBadge(
+                        icon: Icons.info_outline_rounded,
+                        size: 38,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _status!,
+                          style: TextStyle(
+                            color: scheme.onSurface.withValues(alpha: 0.85),
+                            fontWeight: FontWeight.w600,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
-              scheme,
-            ),
-          ],
-          if (_progression != null) ...[
-            const SizedBox(height: 14),
-            _resultCard(
-              isArabic ? 'توقّع نموذج ML للتقدّم' : 'ML progression prediction',
-              [
-                if (_progression!['action'] != null)
-                  '${isArabic ? 'الإجراء' : 'Action'}: ${_progression!['action']}',
-                if (_progression!['confidence'] != null)
-                  '${isArabic ? 'الثقة' : 'Confidence'}: '
-                      '${((_progression!['confidence'] as num) * 100).toStringAsFixed(0)}%',
-                if (_progression!['safety_override'] == true)
+              if (_adaptation != null) ...[
+                const SizedBox(height: 20),
+                _resultCard(
+                  isArabic ? 'تكيّف الحصة الجاية' : 'Next-session adaptation',
+                  [
+                    if (_adaptation!['adaptive_action'] != null)
+                      '${isArabic ? 'الإجراء' : 'Action'}: ${_adaptation!['adaptive_action']}',
+                    if (_adaptation!['safety_status'] != null)
+                      '${isArabic ? 'حالة الأمان' : 'Safety'}: ${_adaptation!['safety_status']}',
+                    if (_adaptation!['reason'] != null &&
+                        _adaptation!['reason'].toString().isNotEmpty)
+                      _adaptation!['reason'].toString(),
+                  ],
+                  scheme,
+                ),
+              ],
+              if (_progression != null) ...[
+                const SizedBox(height: 14),
+                _resultCard(
                   isArabic
-                      ? 'تم تطبيق قاعدة أمان فوق توقّع النموذج.'
-                      : 'A safety rule overrode the model prediction.',
-                if (_progression!['explanation'] != null)
-                  _progression!['explanation'].toString(),
+                      ? 'توقّع نموذج ML للتقدّم'
+                      : 'ML progression prediction',
+                  [
+                    if (_progression!['action'] != null)
+                      '${isArabic ? 'الإجراء' : 'Action'}: ${_progression!['action']}',
+                    if (_progression!['confidence'] != null)
+                      '${isArabic ? 'الثقة' : 'Confidence'}: '
+                          '${((_progression!['confidence'] as num) * 100).toStringAsFixed(0)}%',
+                    if (_progression!['safety_override'] == true)
+                      isArabic
+                          ? 'تم تطبيق قاعدة أمان فوق توقّع النموذج.'
+                          : 'A safety rule overrode the model prediction.',
+                    if (_progression!['explanation'] != null)
+                      _progression!['explanation'].toString(),
+                  ],
+                  scheme,
+                ),
               ],
-              scheme,
-            ),
-          ],
-          const SizedBox(height: 16),
-          TextButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            child: Text(isArabic ? 'رجوع' : 'Back'),
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: Text(isArabic ? 'رجوع' : 'Back'),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -423,24 +468,57 @@ class _PostWorkoutReportPageState extends State<PostWorkoutReportPage> {
       ),
       const SizedBox(height: 20),
       FormaSectionTitle(
+        eyebrow: isArabic ? 'تحليل الكاميرا' : 'Camera analysis',
         title: isArabic
             ? 'الأخطاء اللي شافتها الكاميرا'
             : 'Mistakes the camera saw',
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 12),
       if (widget.mistakes.isEmpty)
-        Text(
-          isArabic
-              ? 'مفيش أخطاء متسجلة في الحصة دي.'
-              : 'No mistakes were recorded in this session.',
-          style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7)),
+        FormaCard(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const FormaIconBadge(
+                icon: Icons.check_circle_outline_rounded,
+                size: 38,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  isArabic
+                      ? 'مفيش أخطاء متسجلة في الحصة دي.'
+                      : 'No mistakes were recorded in this session.',
+                  style: TextStyle(
+                    color: scheme.onSurface.withValues(alpha: 0.8),
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
         )
       else
         ...widget.mistakes.map(
-          (mistake) => ListTile(
-            dense: true,
-            leading: const Icon(Icons.warning_amber_rounded),
-            title: Text(mistake),
+          (mistake) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: FormaCard(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const FormaIconBadge(
+                    icon: Icons.warning_amber_rounded,
+                    color: FormaColors.warning,
+                    size: 38,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(mistake, style: const TextStyle(height: 1.4)),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
     ];
@@ -454,40 +532,60 @@ class _PostWorkoutReportPageState extends State<PostWorkoutReportPage> {
       'failed': isArabic ? 'مكملتش' : 'Failed',
     };
     return [
-      Text(
-        '${isArabic ? 'نسبة الإكمال' : 'Completion'}: '
-        '${(_completion * 100).round()}%',
-        style: const TextStyle(fontWeight: FontWeight.w900),
-      ),
-      Slider(
-        value: _completion,
-        divisions: 10,
-        onChanged: (value) => setState(() => _completion = value),
-      ),
-      Text(
-        '${isArabic ? 'الجهد المحسوس RPE' : 'Effort (RPE)'}: '
-        '${_rpe.toStringAsFixed(0)}/10',
-        style: const TextStyle(fontWeight: FontWeight.w900),
-      ),
-      Slider(
-        value: _rpe,
-        min: 1,
-        max: 10,
-        divisions: 9,
-        onChanged: (value) => setState(() => _rpe = value),
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        children: difficulties.entries
-            .map(
-              (entry) => ChoiceChip(
-                label: Text(entry.value),
-                selected: _difficulty == entry.key,
-                onSelected: (_) => setState(() => _difficulty = entry.key),
-              ),
-            )
-            .toList(),
+      FormaCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isArabic ? 'نسبة الإكمال' : 'Completion',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                FormaPill(label: '${(_completion * 100).round()}%'),
+              ],
+            ),
+            Slider(
+              value: _completion,
+              divisions: 10,
+              onChanged: (value) => setState(() => _completion = value),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isArabic ? 'الجهد المحسوس RPE' : 'Effort (RPE)',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                FormaPill(label: '${_rpe.toStringAsFixed(0)}/10'),
+              ],
+            ),
+            Slider(
+              value: _rpe,
+              min: 1,
+              max: 10,
+              divisions: 9,
+              onChanged: (value) => setState(() => _rpe = value),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: difficulties.entries
+                  .map(
+                    (entry) => FormaPill(
+                      label: entry.value,
+                      selected: _difficulty == entry.key,
+                      onTap: () => setState(() => _difficulty = entry.key),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
       ),
       if (widget.gymExercises.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -580,8 +678,9 @@ class _PostWorkoutReportPageState extends State<PostWorkoutReportPage> {
               Text(
                 value,
                 style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -610,7 +709,11 @@ class _PostWorkoutReportPageState extends State<PostWorkoutReportPage> {
           children: [
             Text(
               title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.2,
+              ),
             ),
             const SizedBox(height: 8),
             ...lines.map(
