@@ -301,8 +301,9 @@ class ApiService {
     final queryParams = <String, String>{
       if (userId != null && userId.trim().isNotEmpty) 'user_id': userId.trim(),
       'lang': lang == 'ar' ? 'ar' : 'en',
-      // Compact landmarks/response: ~1/3 the JSON per frame.
-      'compact': '1',
+      // compact=2: body-only landmark arrays [index, x, y], no
+      // connections (defined locally). Parser still accepts compact=1.
+      'compact': '2',
     };
     final baseUri = Uri.parse(
       '$liveSocketUrl/${Uri.encodeComponent(exercise)}',

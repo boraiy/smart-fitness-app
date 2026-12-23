@@ -5,12 +5,14 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:image/image.dart' as img;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../services/api_service.dart';
+import '../services/live_vision.dart';
 import '../theme/app_theme.dart';
 import 'post_workout_report_page.dart';
 
@@ -54,6 +56,8 @@ class _FramePayload {
   final List<int> bytesPerPixel;
   final int rotation;
   final bool mirror;
+  final int targetWidth;
+  final int jpegQuality;
 
   const _FramePayload({
     required this.width,
@@ -64,91 +68,127 @@ class _FramePayload {
     required this.bytesPerPixel,
     required this.rotation,
     required this.mirror,
+    this.targetWidth = 360,
+    this.jpegQuality = 52,
   });
 }
 
 /// Runs in a background isolate (see [compute] call in the page).
 ///
-/// The frame is sampled down while converting (target ~360px wide after
-/// rotation) and JPEG-compressed at quality 50. MediaPipe internally
-/// resizes to a small input anyway; 480px only added encode/upload time.
+/// BGRA/YUV frames are sampled *directly* into the exact target size:
+/// each output pixel maps back through the inverse rotation/mirror to
+/// one source pixel (see [cvSourcePixel]), so there is no step-sampled
+/// intermediate, no copyRotate/flipHorizontal full-frame copies and no
+/// final copyResize. The JPEG path (rare; neither platform streams it
+/// here) keeps the decode + transform chain at the same target size.
 Uint8List? encodeCvFrame(_FramePayload payload) {
-  const targetWidth = 360;
-  img.Image? decoded;
+  final targetWidth = payload.targetWidth;
+  final quality = payload.jpegQuality;
 
   if (payload.formatIndex == ImageFormatGroup.jpeg.index) {
-    decoded = img.decodeImage(payload.planes.first);
+    final decoded = img.decodeImage(payload.planes.first);
     if (decoded == null) return null;
-  } else {
-    final width = payload.width;
-    final height = payload.height;
-    if (width <= 0 || height <= 0) return null;
+    var prepared = decoded;
+    if (payload.rotation != 0) {
+      prepared = img.copyRotate(prepared, angle: payload.rotation.toDouble());
+    }
+    if (payload.mirror) prepared = img.flipHorizontal(prepared);
+    if (prepared.width > targetWidth) {
+      prepared = img.copyResize(prepared, width: targetWidth);
+    }
+    return Uint8List.fromList(img.encodeJpg(prepared, quality: quality));
+  }
 
-    // Sample step so the rotated frame lands near targetWidth.
-    final rotatedWidth = (payload.rotation == 90 || payload.rotation == 270)
-        ? height
-        : width;
-    final step = (rotatedWidth / targetWidth).ceil().clamp(1, 4).toInt();
-    final outWidth = (width / step).ceil();
-    final outHeight = (height / step).ceil();
-    final rgb = Uint8List(outWidth * outHeight * 3);
-    var out = 0;
+  final width = payload.width;
+  final height = payload.height;
+  if (width <= 0 || height <= 0) return null;
 
-    if (payload.formatIndex == ImageFormatGroup.bgra8888.index) {
-      final bytes = payload.planes.first;
-      final pixelStride = payload.bytesPerPixel.first;
-      final rowStride = payload.bytesPerRow.first;
-      for (var y = 0; y < height; y += step) {
-        var index = y * rowStride;
-        for (var x = 0; x < width; x += step) {
+  final size = cvEncodedSize(
+    srcWidth: width,
+    srcHeight: height,
+    rotation: payload.rotation,
+    targetWidth: targetWidth,
+  );
+  if (size.width <= 0 || size.height <= 0) return null;
+
+  final rgb = Uint8List(size.width * size.height * 3);
+  var out = 0;
+
+  if (payload.formatIndex == ImageFormatGroup.bgra8888.index) {
+    final bytes = payload.planes.first;
+    final pixelStride = payload.bytesPerPixel.first;
+    final rowStride = payload.bytesPerRow.first;
+    for (var oy = 0; oy < size.height; oy++) {
+      for (var ox = 0; ox < size.width; ox++) {
+        final src = cvSourcePixel(
+          outX: ox,
+          outY: oy,
+          outWidth: size.width,
+          outHeight: size.height,
+          srcWidth: width,
+          srcHeight: height,
+          rotation: payload.rotation,
+          mirror: payload.mirror,
+        );
+        final index = src.y * rowStride + src.x * pixelStride;
+        if (index + 2 < bytes.length) {
           rgb[out++] = bytes[index + 2];
           rgb[out++] = bytes[index + 1];
           rgb[out++] = bytes[index];
-          index += pixelStride * step;
-        }
-      }
-    } else {
-      if (payload.planes.length < 3) return null;
-      final yBytes = payload.planes[0];
-      final uBytes = payload.planes[1];
-      final vBytes = payload.planes[2];
-      final yPixelStride = payload.bytesPerPixel[0];
-      final uvPixelStride = payload.bytesPerPixel[1];
-      for (var y = 0; y < height; y += step) {
-        final yRow = y * payload.bytesPerRow[0];
-        final uvRow = (y >> 1) * payload.bytesPerRow[1];
-        for (var x = 0; x < width; x += step) {
-          final yValue = yBytes[yRow + x * yPixelStride];
-          final uvIndex = uvRow + (x >> 1) * uvPixelStride;
-          final uValue = uBytes[uvIndex] - 128;
-          final vValue = vBytes[uvIndex] - 128;
-          rgb[out++] = (yValue + 1.402 * vValue).round().clamp(0, 255);
-          rgb[out++] = (yValue - 0.344136 * uValue - 0.714136 * vValue)
-              .round()
-              .clamp(0, 255);
-          rgb[out++] = (yValue + 1.772 * uValue).round().clamp(0, 255);
+        } else {
+          out += 3; // short plane: leave black rather than crash
         }
       }
     }
-
-    decoded = img.Image.fromBytes(
-      width: outWidth,
-      height: outHeight,
-      bytes: rgb.buffer,
-      numChannels: 3,
-      order: img.ChannelOrder.rgb,
-    );
+  } else {
+    if (payload.planes.length < 3) return null;
+    final yBytes = payload.planes[0];
+    final uBytes = payload.planes[1];
+    final vBytes = payload.planes[2];
+    final yPixelStride = payload.bytesPerPixel[0];
+    final uvPixelStride = payload.bytesPerPixel[1];
+    for (var oy = 0; oy < size.height; oy++) {
+      for (var ox = 0; ox < size.width; ox++) {
+        final src = cvSourcePixel(
+          outX: ox,
+          outY: oy,
+          outWidth: size.width,
+          outHeight: size.height,
+          srcWidth: width,
+          srcHeight: height,
+          rotation: payload.rotation,
+          mirror: payload.mirror,
+        );
+        final yIndex = src.y * payload.bytesPerRow[0] + src.x * yPixelStride;
+        final uvIndex =
+            (src.y >> 1) * payload.bytesPerRow[1] +
+            (src.x >> 1) * uvPixelStride;
+        if (yIndex >= yBytes.length ||
+            uvIndex >= uBytes.length ||
+            uvIndex >= vBytes.length) {
+          out += 3;
+          continue;
+        }
+        final yValue = yBytes[yIndex];
+        final uValue = uBytes[uvIndex] - 128;
+        final vValue = vBytes[uvIndex] - 128;
+        rgb[out++] = (yValue + 1.402 * vValue).round().clamp(0, 255);
+        rgb[out++] = (yValue - 0.344136 * uValue - 0.714136 * vValue)
+            .round()
+            .clamp(0, 255);
+        rgb[out++] = (yValue + 1.772 * uValue).round().clamp(0, 255);
+      }
+    }
   }
 
-  var prepared = decoded;
-  if (payload.rotation != 0) {
-    prepared = img.copyRotate(prepared, angle: payload.rotation.toDouble());
-  }
-  if (payload.mirror) prepared = img.flipHorizontal(prepared);
-  if (prepared.width > targetWidth) {
-    prepared = img.copyResize(prepared, width: targetWidth);
-  }
-  return Uint8List.fromList(img.encodeJpg(prepared, quality: 50));
+  final image = img.Image.fromBytes(
+    width: size.width,
+    height: size.height,
+    bytes: rgb.buffer,
+    numChannels: 3,
+    order: img.ChannelOrder.rgb,
+  );
+  return Uint8List.fromList(img.encodeJpg(image, quality: quality));
 }
 
 /// ============================================================
@@ -178,7 +218,8 @@ class LiveWorkoutPage extends StatefulWidget {
   State<LiveWorkoutPage> createState() => _LiveWorkoutPageState();
 }
 
-class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
+class _LiveWorkoutPageState extends State<LiveWorkoutPage>
+    with SingleTickerProviderStateMixin {
   static const Color neonGreen = FormaColors.primary;
 
   CameraController? _camera;
@@ -193,13 +234,24 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   bool _socketConnected = false;
   bool _processingFrame = false;
 
-  /// Backpressure with a shallow pipeline: up to two frames may be in
-  /// flight so encode/upload of the next overlaps inference of the
-  /// current. The backend keeps only the latest pending frame, so stale
-  /// frames are dropped server-side instead of queueing latency.
-  int _inFlight = 0;
-  final List<DateTime> _sentAt = <DateTime>[];
-  double _latencyEmaMs = 0;
+  /// Backpressure: exactly one frame in flight. A second in-flight
+  /// frame is encoded from an older camera image and can only be
+  /// processed after the first, so its result describes where the body
+  /// *was* — queueing latency, not throughput the user can feel. With
+  /// one in flight every result is the freshest frame we could send;
+  /// display smoothness between results comes from [PoseSmoother].
+  bool _awaitingResult = false;
+  DateTime? _sentAt;
+
+  /// Encode size/quality/throttle chosen from the measured RTT.
+  final AdaptiveCvQuality _quality = AdaptiveCvQuality();
+
+  /// Display-only skeleton smoothing, repainted by a vsync ticker via
+  /// [_poseRepaint] so the page itself never setStates at 60fps.
+  final PoseSmoother _pose = PoseSmoother();
+  final ValueNotifier<int> _poseRepaint = ValueNotifier<int>(0);
+  final Stopwatch _clock = Stopwatch()..start();
+  late final Ticker _poseTicker = createTicker(_onPoseTick);
   Timer? _resultTimeout;
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
@@ -229,8 +281,6 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   String _faultyJoint = '';
   bool _hasMistake = false;
   List<String> _tips = <String>[];
-  List<Map<String, dynamic>> _landmarks = <Map<String, dynamic>>[];
-  List<List<int>> _connections = <List<int>>[];
   int _frameWidth = 0;
   int _frameHeight = 0;
 
@@ -239,6 +289,8 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   final Set<String> _mistakesSeen = <String>{};
   double _formScoreSum = 0;
   int _formScoreSamples = 0;
+
+  String _uiSignature = '';
 
   DateTime _lastFrameSent = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastSpokenAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -253,8 +305,29 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   @override
   void initState() {
     super.initState();
+    _poseTicker; // create now so dispose() never initializes it late
     unawaited(_initTts());
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  /// Vsync tick: repaint only the skeleton layer. Stops itself when
+  /// the pose is gone or stale so an idle page costs no frames.
+  void _onPoseTick(Duration _) {
+    if (_disposed) return;
+    if (!_pose.hasPose || _pose.isStale(_clock.elapsedMilliseconds)) {
+      _pose.clear();
+      _poseRepaint.value++;
+      _poseTicker.stop();
+      return;
+    }
+    _poseRepaint.value++;
+  }
+
+  void _feedPose(Map<int, PosePoint> points) {
+    _pose.addSample(points, _clock.elapsedMilliseconds);
+    _poseRepaint.value++;
+    if (_pose.hasPose && !_poseTicker.isActive) _poseTicker.start();
+    if (!_pose.hasPose && _poseTicker.isActive) _poseTicker.stop();
   }
 
   Future<void> _initTts() async {
@@ -385,6 +458,7 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
       _info = null;
     });
 
+    _feedPose(const {});
     // Stop the old stream before a new controller owns the camera hardware.
     await _disposeCamera();
 
@@ -549,8 +623,9 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   /// dropped tunnel/backend recovers without restarting the session.
   void _handleSocketDrop() {
     if (_disposed || !mounted) return;
-    _inFlight = 0;
-    _sentAt.clear();
+    _feedPose(const {});
+    _awaitingResult = false;
+    _sentAt = null;
     _resultTimeout?.cancel();
     if (_socketConnected) setState(() => _socketConnected = false);
     _reconnectAttempts++;
@@ -569,16 +644,18 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     _socketSubscription = null;
     _channel?.sink.close();
     _channel = null;
-    _inFlight = 0;
-    _sentAt.clear();
+    _awaitingResult = false;
+    _sentAt = null;
     _resultTimeout?.cancel();
   }
 
   void _onSocketMessage(dynamic message) {
-    if (_inFlight > 0) _inFlight--;
-    if (_sentAt.isNotEmpty) {
-      final rtt = DateTime.now().difference(_sentAt.removeAt(0)).inMilliseconds;
-      _latencyEmaMs = _latencyEmaMs == 0 ? rtt.toDouble() : _latencyEmaMs * 0.8 + rtt * 0.2;
+    _awaitingResult = false;
+    final sentAt = _sentAt;
+    _sentAt = null;
+    if (sentAt != null) {
+      final rttMs = DateTime.now().difference(sentAt).inMilliseconds;
+      _quality.recordRtt(rttMs.toDouble());
     }
     _resultTimeout?.cancel();
     if (!mounted) return;
@@ -593,15 +670,20 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     if (decoded is! Map) return;
 
     _messagesReceived++;
-    debugPrint(
-      '[CV] frame result #$_messagesReceived: '
-      'reps=${decoded['reps']} score=${decoded['form_score']} '
-      'landmarks=${(decoded['landmarks'] as List?)?.length ?? 0}',
-    );
+    if (_messagesReceived == 1 || _messagesReceived % 20 == 0) {
+      debugPrint(
+        '[CV] frame result #$_messagesReceived: '
+        'reps=${decoded['reps']} score=${decoded['form_score']} '
+        'landmarks=${(decoded['landmarks'] as List?)?.length ?? 0} '
+        'rtt~${_quality.emaMs.round()}ms tier=${_quality.tier}',
+      );
+    }
 
     if (decoded['error'] != null) {
+      _feedPose(const {});
       setState(() {
         _tips = <String>[decoded['error'].toString()];
+        _uiSignature = '';
       });
       return;
     }
@@ -703,52 +785,51 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     }
 
     final landmarks = decoded['landmarks'];
-    final connections = decoded['connections'];
+    _frameWidth = (decoded['frame_width'] as num?)?.toInt() ?? _frameWidth;
+    _frameHeight = (decoded['frame_height'] as num?)?.toInt() ?? _frameHeight;
 
-    setState(() {
-      _hasResult = true;
-      _personDetected =
-          decoded['person_detected'] == true ||
-          (landmarks is List && landmarks.isNotEmpty);
-      _reps = newReps ?? _reps;
-      _holdSeconds = newHoldSec;
-      _isHolding = isHolding;
-      _formScore = (decoded['form_score'] as num?)?.toDouble() ?? _formScore;
-      _progress = (decoded['progress'] as num?)?.toDouble() ?? _progress;
-      _phase = decoded['phase']?.toString() ?? _phase;
-      _orientation = decoded['orientation']?.toString() ?? _orientation;
-      _coachingTip = localizedTip;
-      _faultyJoint = faultyJoint;
-      _hasMistake = hasMistake;
-      _frameWidth = (decoded['frame_width'] as num?)?.toInt() ?? _frameWidth;
-      _frameHeight = (decoded['frame_height'] as num?)?.toInt() ?? _frameHeight;
+    // compact=2 arrays and compact=1/full maps both parse here; an
+    // empty result clears the skeleton immediately (person lost).
+    _feedPose(
+      parsePoseLandmarks(
+        landmarks,
+        frameWidth: _frameWidth,
+        frameHeight: _frameHeight,
+      ),
+    );
 
-      _tips = decoded['tips'] is List
-          ? (decoded['tips'] as List)
-                .map((item) => item.toString())
-                .toList(growable: false)
-          : <String>[];
+    _hasResult = true;
+    _personDetected =
+        decoded['person_detected'] == true ||
+        (landmarks is List && landmarks.isNotEmpty);
+    _reps = newReps ?? _reps;
+    _holdSeconds = newHoldSec;
+    _isHolding = isHolding;
+    _formScore = (decoded['form_score'] as num?)?.toDouble() ?? _formScore;
+    _progress = (decoded['progress'] as num?)?.toDouble() ?? _progress;
+    _phase = decoded['phase']?.toString() ?? _phase;
+    _orientation = decoded['orientation']?.toString() ?? _orientation;
+    _coachingTip = localizedTip;
+    _faultyJoint = faultyJoint;
+    _hasMistake = hasMistake;
+    _tips = decoded['tips'] is List
+        ? (decoded['tips'] as List)
+              .map((item) => item.toString())
+              .toList(growable: false)
+        : <String>[];
 
-      _landmarks = landmarks is List
-          ? landmarks
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList(growable: false)
-          : <Map<String, dynamic>>[];
-
-      _connections = connections is List
-          ? connections
-                .whereType<List>()
-                .map(
-                  (pair) => pair
-                      .whereType<num>()
-                      .map((value) => value.toInt())
-                      .toList(growable: false),
-                )
-                .where((pair) => pair.length == 2)
-                .toList(growable: false)
-          : <List<int>>[];
-    });
+    // The skeleton already repainted via the ticker notifier. Only
+    // rebuild the (heavy) page when something it displays changed.
+    final progress01 = _progress > 1 ? _progress / 100 : _progress;
+    final signature =
+        '$_reps|${_holdSeconds.floor()}|$_isHolding|'
+        '${_formScore.round()}|${(progress01 * 50).round()}|$_phase|'
+        '$_coachingTip|$_faultyJoint|$_hasMistake|$_personDetected|'
+        '${_tips.join('~')}|$_frameWidth|$_frameHeight';
+    if (signature != _uiSignature) {
+      _uiSignature = signature;
+      setState(() {});
+    }
   }
 
   // ==========================================================
@@ -756,11 +837,12 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   // ==========================================================
 
   void _onCameraFrame(CameraImage image) {
-    if (!_socketConnected || _processingFrame || _inFlight >= 2) return;
+    if (!_socketConnected || _processingFrame || _awaitingResult) return;
 
     final now = DateTime.now();
-    // ~12 fps ceiling; inference RTT usually binds first.
-    if (now.difference(_lastFrameSent) < const Duration(milliseconds: 80)) {
+    // Adaptive ceiling; the one-in-flight rule usually binds first.
+    if (now.difference(_lastFrameSent) <
+        Duration(milliseconds: _quality.tier.throttleMs)) {
       return;
     }
     _processingFrame = true;
@@ -781,27 +863,31 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
         ],
         rotation: transform.rotation,
         mirror: transform.mirror,
+        targetWidth: _quality.tier.targetWidth,
+        jpegQuality: _quality.tier.jpegQuality,
       );
-      // Conversion/rotation/resize/JPEG run off the UI isolate on native;
+      // Conversion/JPEG run off the UI isolate on native;
       // on web compute() falls back gracefully and frames are pre-shrunk.
       final bytes = await compute(encodeCvFrame, payload);
       if (bytes == null || _disposed || !_socketConnected) return;
 
+      if (_awaitingResult) return; // a reconnect raced us; stay 1-deep
       _lastFrameSent = DateTime.now();
-      _inFlight++;
-      _sentAt.add(_lastFrameSent);
-      // Drop-stale guard: if the backend never answers, free the slots.
+      _awaitingResult = true;
+      _sentAt = _lastFrameSent;
+      // Drop-stale guard: if the backend never answers, free the slot.
       _resultTimeout?.cancel();
       _resultTimeout = Timer(const Duration(milliseconds: 1500), () {
-        _inFlight = 0;
-        _sentAt.clear();
+        _awaitingResult = false;
+        _sentAt = null;
       });
       // Binary JPEG (backend accepts raw bytes): no base64 +33% overhead.
       _channel?.sink.add(bytes);
       _framesSent++;
       if (_framesSent == 1 || _framesSent % 20 == 0) {
         debugPrint(
-          '[CV] sent frame #$_framesSent (${bytes.length} JPEG bytes, rtt~${_latencyEmaMs.round()}ms)',
+          '[CV] sent frame #$_framesSent (${bytes.length} JPEG bytes, '
+          'rtt~${_quality.emaMs.round()}ms tier=${_quality.tier})',
         );
       }
     } catch (_) {
@@ -837,6 +923,8 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   @override
   void dispose() {
     _disposed = true;
+    _poseTicker.dispose();
+    _poseRepaint.dispose();
     _reconnectTimer?.cancel();
     _resultTimeout?.cancel();
     unawaited(_tts.stop());
@@ -924,21 +1012,20 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   }
 
   Widget _buildSkeletonLayer() {
-    if (_landmarks.isEmpty) return const SizedBox.shrink();
-
-    final layer = IgnorePointer(
+    // Always mounted; the painter draws nothing without a fresh pose.
+    // Repaints come from the ticker notifier, not from page setState.
+    return IgnorePointer(
       child: CustomPaint(
         painter: _LivePosePainter(
-          landmarks: _landmarks,
-          connections: _connections,
+          pose: _pose,
+          clock: _clock,
+          repaint: _poseRepaint,
           frameWidth: _frameWidth,
           frameHeight: _frameHeight,
           faultyJoint: _hasMistake ? _faultyJoint : '',
         ),
       ),
     );
-
-    return layer;
   }
 
   Widget _buildCameraSwitcher(bool isArabic) {
@@ -1382,19 +1469,20 @@ class _StatCard extends StatelessWidget {
 // ============================================================
 
 class _LivePosePainter extends CustomPainter {
-  final List<Map<String, dynamic>> landmarks;
-  final List<List<int>> connections;
+  final PoseSmoother pose;
+  final Stopwatch clock;
   final int frameWidth;
   final int frameHeight;
   final String faultyJoint;
 
   _LivePosePainter({
-    required this.landmarks,
-    required this.connections,
+    required this.pose,
+    required this.clock,
+    required Listenable repaint,
     required this.frameWidth,
     required this.frameHeight,
     this.faultyJoint = '',
-  });
+  }) : super(repaint: repaint);
 
   static Set<int> _faultyIndices(String joint) {
     switch (joint) {
@@ -1417,7 +1505,11 @@ class _LivePosePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (landmarks.isEmpty || size.isEmpty) return;
+    if (size.isEmpty) return;
+    // Interpolated/extrapolated display points; empty when the last
+    // real measurement is stale or the person was lost.
+    final landmarks = pose.sampleAt(clock.elapsedMilliseconds);
+    if (landmarks.isEmpty) return;
 
     final sourceWidth = frameWidth > 0 ? frameWidth.toDouble() : size.width;
     final sourceHeight = frameHeight > 0 ? frameHeight.toDouble() : size.height;
@@ -1431,27 +1523,13 @@ class _LivePosePainter extends CustomPainter {
     final offsetX = (size.width - sourceWidth * scale) / 2;
     final offsetY = (size.height - sourceHeight * scale) / 2;
 
-    final points = <int, Offset>{};
-
-    // Body joints only: face/hand detail lines add clutter, not coaching.
-    const bodyIndices = <int>{0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
-    for (final landmark in landmarks) {
-      final idx = (landmark['index'] as num?)?.toInt();
-      if (idx != null && !bodyIndices.contains(idx)) continue;
-      final visibility = (landmark['visibility'] as num?)?.toDouble() ?? 1.0;
-      if (visibility < 0.25) continue;
-
-      final rawX = (landmark['x'] as num?)?.toDouble();
-      final rawY = (landmark['y'] as num?)?.toDouble();
-      if (rawX == null || rawY == null) continue;
-
-      final x = rawX <= 1.0 ? rawX * sourceWidth : rawX;
-      final y = rawY <= 1.0 ? rawY * sourceHeight : rawY;
-
-      final index = (landmark['index'] as num?)?.toInt() ?? points.length;
-
-      points[index] = Offset(offsetX + x * scale, offsetY + y * scale);
-    }
+    final points = <int, Offset>{
+      for (final entry in landmarks.entries)
+        entry.key: Offset(
+          offsetX + entry.value.x * sourceWidth * scale,
+          offsetY + entry.value.y * sourceHeight * scale,
+        ),
+    };
 
     final bonePaint = Paint()
       ..color = FormaColors.accent
@@ -1459,7 +1537,7 @@ class _LivePosePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
 
-    for (final pair in connections) {
+    for (final pair in bodyPoseConnections) {
       final start = points[pair[0]];
       final end = points[pair[1]];
       if (start == null || end == null) continue;
@@ -1502,9 +1580,9 @@ class _LivePosePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LivePosePainter oldDelegate) {
-    return oldDelegate.landmarks != landmarks ||
-        oldDelegate.connections != connections ||
-        oldDelegate.frameWidth != frameWidth ||
+    // Motion repaints arrive through the repaint listenable; this only
+    // covers configuration changes from a page rebuild.
+    return oldDelegate.frameWidth != frameWidth ||
         oldDelegate.frameHeight != frameHeight ||
         oldDelegate.faultyJoint != faultyJoint;
   }
