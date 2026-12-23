@@ -69,11 +69,11 @@ class _FramePayload {
 
 /// Runs in a background isolate (see [compute] call in the page).
 ///
-/// The frame is sampled down while converting (target ~480px wide after
-/// rotation) and JPEG-compressed at quality 58, so a 720p preview never
-/// ships 720p frames to a free-tier backend.
+/// The frame is sampled down while converting (target ~360px wide after
+/// rotation) and JPEG-compressed at quality 50. MediaPipe internally
+/// resizes to a small input anyway; 480px only added encode/upload time.
 Uint8List? encodeCvFrame(_FramePayload payload) {
-  const targetWidth = 480;
+  const targetWidth = 360;
   img.Image? decoded;
 
   if (payload.formatIndex == ImageFormatGroup.jpeg.index) {
@@ -148,7 +148,7 @@ Uint8List? encodeCvFrame(_FramePayload payload) {
   if (prepared.width > targetWidth) {
     prepared = img.copyResize(prepared, width: targetWidth);
   }
-  return Uint8List.fromList(img.encodeJpg(prepared, quality: 58));
+  return Uint8List.fromList(img.encodeJpg(prepared, quality: 50));
 }
 
 /// ============================================================
@@ -193,9 +193,13 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   bool _socketConnected = false;
   bool _processingFrame = false;
 
-  /// Backpressure: at most one frame awaits a backend result. New camera
-  /// frames are dropped (never queued) while one is in flight.
-  bool _awaitingResult = false;
+  /// Backpressure with a shallow pipeline: up to two frames may be in
+  /// flight so encode/upload of the next overlaps inference of the
+  /// current. The backend keeps only the latest pending frame, so stale
+  /// frames are dropped server-side instead of queueing latency.
+  int _inFlight = 0;
+  final List<DateTime> _sentAt = <DateTime>[];
+  double _latencyEmaMs = 0;
   Timer? _resultTimeout;
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
@@ -545,7 +549,8 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   /// dropped tunnel/backend recovers without restarting the session.
   void _handleSocketDrop() {
     if (_disposed || !mounted) return;
-    _awaitingResult = false;
+    _inFlight = 0;
+    _sentAt.clear();
     _resultTimeout?.cancel();
     if (_socketConnected) setState(() => _socketConnected = false);
     _reconnectAttempts++;
@@ -564,12 +569,17 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
     _socketSubscription = null;
     _channel?.sink.close();
     _channel = null;
-    _awaitingResult = false;
+    _inFlight = 0;
+    _sentAt.clear();
     _resultTimeout?.cancel();
   }
 
   void _onSocketMessage(dynamic message) {
-    _awaitingResult = false;
+    if (_inFlight > 0) _inFlight--;
+    if (_sentAt.isNotEmpty) {
+      final rtt = DateTime.now().difference(_sentAt.removeAt(0)).inMilliseconds;
+      _latencyEmaMs = _latencyEmaMs == 0 ? rtt.toDouble() : _latencyEmaMs * 0.8 + rtt * 0.2;
+    }
     _resultTimeout?.cancel();
     if (!mounted) return;
 
@@ -746,11 +756,11 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
   // ==========================================================
 
   void _onCameraFrame(CameraImage image) {
-    if (!_socketConnected || _processingFrame || _awaitingResult) return;
+    if (!_socketConnected || _processingFrame || _inFlight >= 2) return;
 
     final now = DateTime.now();
-    // ~6-7 fps ceiling; the single-in-flight rule usually binds first.
-    if (now.difference(_lastFrameSent) < const Duration(milliseconds: 150)) {
+    // ~12 fps ceiling; inference RTT usually binds first.
+    if (now.difference(_lastFrameSent) < const Duration(milliseconds: 80)) {
       return;
     }
     _processingFrame = true;
@@ -778,18 +788,20 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
       if (bytes == null || _disposed || !_socketConnected) return;
 
       _lastFrameSent = DateTime.now();
-      _awaitingResult = true;
-      // Drop-stale guard: if the backend never answers, free the slot.
+      _inFlight++;
+      _sentAt.add(_lastFrameSent);
+      // Drop-stale guard: if the backend never answers, free the slots.
       _resultTimeout?.cancel();
       _resultTimeout = Timer(const Duration(milliseconds: 1500), () {
-        _awaitingResult = false;
+        _inFlight = 0;
+        _sentAt.clear();
       });
       // Binary JPEG (backend accepts raw bytes): no base64 +33% overhead.
       _channel?.sink.add(bytes);
       _framesSent++;
       if (_framesSent == 1 || _framesSent % 20 == 0) {
         debugPrint(
-          '[CV] sent frame #$_framesSent (${bytes.length} JPEG bytes)',
+          '[CV] sent frame #$_framesSent (${bytes.length} JPEG bytes, rtt~${_latencyEmaMs.round()}ms)',
         );
       }
     } catch (_) {
@@ -847,8 +859,8 @@ class _LiveWorkoutPageState extends State<LiveWorkoutPage> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _buildCameraLayer(),
-            _buildSkeletonLayer(),
+            RepaintBoundary(child: _buildCameraLayer()),
+            RepaintBoundary(child: _buildSkeletonLayer()),
             _buildTopBar(isArabic),
             _buildCameraSwitcher(isArabic),
             _buildStats(isArabic),
@@ -1421,7 +1433,11 @@ class _LivePosePainter extends CustomPainter {
 
     final points = <int, Offset>{};
 
+    // Body joints only: face/hand detail lines add clutter, not coaching.
+    const bodyIndices = <int>{0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
     for (final landmark in landmarks) {
+      final idx = (landmark['index'] as num?)?.toInt();
+      if (idx != null && !bodyIndices.contains(idx)) continue;
       final visibility = (landmark['visibility'] as num?)?.toDouble() ?? 1.0;
       if (visibility < 0.25) continue;
 

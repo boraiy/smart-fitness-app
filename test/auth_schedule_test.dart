@@ -34,7 +34,7 @@ void main() {
     expect(
       ApiService.liveSocketUrlFor('SQUAT', userId: _userA, lang: 'ar'),
       'wss://demo.trycloudflare.com/api/v1/live/ws/track/SQUAT'
-      '?user_id=$_userA&lang=ar',
+      '?user_id=$_userA&lang=ar&compact=1',
     );
     await ApiService.setBaseUrl('');
   });
